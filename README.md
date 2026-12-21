@@ -90,7 +90,7 @@ VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_ios.sh
 发新版只需要：
 
 ```bash
-git tag v1.0.5 && git push origin v1.0.5
+git tag v1.0.6 && git push origin v1.0.6
 ```
 
 ## 当前状态
