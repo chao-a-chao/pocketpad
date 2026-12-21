@@ -1,4 +1,6 @@
-# PocketPad：把闲置 iPhone 13 变成 Mac 触控板（最小验证版）
+# 口袋触控板 PocketPad：把闲置 iPhone 变成 Mac 触控板
+
+> 中文名 **口袋触控板**（英文/仓库名 PocketPad）。装好后 Mac 菜单栏、应用程序列表和 iPhone 桌面图标显示的都是「口袋触控板」。
 
 用 iPhone 13 当触控板控制 Mac 的最小可运行原型。目标是先验证「手感」：单指移动、轻点点击、长按拖动、双指滚动、双指轻点右键，以及 Taptic Engine 的点击反馈。
 
@@ -41,27 +43,30 @@
 
 ## 下载安装（GitHub Releases）
 
-仓库地址：<https://github.com/chao2949717794-arch/pocketpad>，在 **Releases** 页面下载（打 `v*` 标签后由 GitHub Actions 自动构建上传）：
+仓库地址：<https://github.com/chao2949717794-arch/pocketpad>，在 **Releases** 页面下载（打 `v*` 标签后由 GitHub Actions 自动构建上传）。
 
-| 产物 | 说明 |
-|---|---|
-| `PocketPad-<版本>-macOS.zip` / `.dmg` | Mac 端菜单栏 App（通用二进制，Apple 芯片 + Intel），ad-hoc 签名，直接拖进「应用程序」 |
-| `PocketPad-<版本>-iOS-unsigned.ipa` | iPhone 端无签名包，需要用自己的 Apple ID 重签（Xcode / Sideloadly / AltStore / SideStore） |
+**先看清楚装哪一端：电脑装「Mac电脑端」，手机装「iPhone手机端」，两端都要装。**
 
-**Mac 端**：解压或打开 dmg 拖进「应用程序」，首次打开若被 Gatekeeper 拦（ad-hoc 签名）→ 右键「打开」或在 系统设置 > 隐私与安全性 里点「仍要打开」。启动后菜单栏出现 PocketPad 图标，首次需要在 隐私与安全性 > 辅助功能 里勾选 PocketPad（App 菜单里有直达按钮）。**注意**：ad-hoc 签名的 App 每次重新下载/替换后，系统可能要求重新勾选辅助功能。
+| 装到哪里 | 下载文件 | 说明 |
+|---|---|---|
+| 💻 **电脑端（Mac）** 接收端 | `PocketPad-<版本>-Mac电脑端.dmg`（推荐）<br>`PocketPad-<版本>-Mac电脑端.zip` | Mac 菜单栏 App「口袋触控板」（通用二进制，Apple 芯片 + Intel），ad-hoc 签名，拖进「应用程序」即可；dmg 与 zip 内容完全一样，二选一 |
+| 📱 **手机端（iPhone）** 发送端 | `PocketPad-<版本>-iPhone手机端-未签名.ipa` | iPhone 无签名包，需要用自己的 Apple ID 重签后安装（Sideloadly / AltStore / SideStore / Xcode 均可） |
 
-**iPhone 端**（无签名 ipa 重签，任选其一）：
-- Xcode：新建一个空 iOS App 工程或直接用 `Sender/PocketPad.xcodeproj`，把 Team 选成你的 Apple ID 后 ⌘R 安装（最省事，不需要 ipa）；
-- Sideloadly / AltStore / SideStore：把 `PocketPad-<版本>-iOS-unsigned.ipa` 拖进去，用你的 Apple ID 签名安装（免费账号 7 天需重签一次）。
+**电脑端（Mac）安装**：打开 dmg（或解压 zip），把「口袋触控板」拖进「应用程序」。首次打开若被 Gatekeeper 拦（ad-hoc 签名）→ 右键「打开」或在 系统设置 > 隐私与安全性 里点「仍要打开」。启动后菜单栏出现「口袋触控板」，首次需要在 隐私与安全性 > 辅助功能 里勾选「口袋触控板」（菜单里有直达按钮）。**注意**：ad-hoc 签名的 App 每次重新下载/替换后，系统可能要求重新勾选辅助功能。
+
+**手机端（iPhone）安装**（无签名 ipa 重签，任选其一）：
+- Xcode：直接用 `Sender/PocketPad.xcodeproj`，把 Team 选成你的 Apple ID 后 ⌘R 安装（最省事，不需要 ipa）；
+- Sideloadly / AltStore / SideStore：把 `PocketPad-<版本>-iPhone手机端-未签名.ipa` 拖进去，用你的 Apple ID 签名安装（免费账号 7 天需重签一次）。
+- 装好后 iPhone 桌面图标名字是「口袋触控板」。
 
 **从源码构建**：
 
 ```bash
-# macOS App（输出到 dist/）
-UNIVERSAL=1 VERSION=1.0.0 BUILD_NUMBER=1 ./scripts/package_macos.sh
+# 电脑端 Mac App（输出到 dist/PocketPad-<版本>-Mac电脑端.zip 和 .dmg）
+UNIVERSAL=1 VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_macos.sh
 
-# iOS 无签名 ipa（输出到 dist/）
-VERSION=1.0.0 BUILD_NUMBER=1 ./scripts/package_ios.sh
+# 手机端 iPhone 无签名 ipa（输出到 dist/PocketPad-<版本>-iPhone手机端-未签名.ipa）
+VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_ios.sh
 ```
 
 ## 自动化构建与发布（GitHub Actions）
@@ -69,15 +74,15 @@ VERSION=1.0.0 BUILD_NUMBER=1 ./scripts/package_ios.sh
 `.github/workflows/release.yml`：
 
 - 触发：推送到 `main`、Pull Request、手动 `workflow_dispatch`，以及推送 `v*` 标签。
-- `macos` job：`swift build -c release --arch arm64 --arch x86_64` → 生成图标 → 组装 `PocketPad.app`（`LSUIElement`，菜单栏常驻，无 Dock 图标）→ ad-hoc 签名 → 输出 zip 与 dmg → 冒烟测试（解压、验签、`lipo` 检查通用架构、`--dry-run` 启动确认监听）。
-- `ios` job：`xcodebuild archive`（无签名）→ 打包 `Payload/` 成 `PocketPad-<版本>-iOS-unsigned.ipa`，并校验 ipa 内含可执行文件与 `Assets.car`。
-- `release` job（仅 `v*` 标签）：汇总两个 job 的产物，用 `gh release create` 创建 Release 并上传 zip / dmg / ipa，自动生成 release notes；重复推送同一标签时改为覆盖上传。
+- `macos` job（Mac 电脑端 App）：`swift build -c release --arch arm64 --arch x86_64` → 生成图标 → 组装 `口袋触控板.app`（`LSUIElement`，菜单栏常驻，无 Dock 图标）→ ad-hoc 签名 → 输出 `PocketPad-<版本>-Mac电脑端.zip` 与 `.dmg` → 冒烟测试（解压、验签、`lipo` 检查通用架构、`--dry-run` 启动确认监听）。
+- `ios` job（iPhone 手机端 App）：`xcodebuild archive`（无签名）→ 打包 `Payload/` 成 `PocketPad-<版本>-iPhone手机端-未签名.ipa`，并校验 ipa 内含可执行文件、`Assets.car` 和中文显示名。
+- `release` job（仅 `v*` 标签）：汇总两个 job 的产物，用 `gh release create` 创建 Release 并上传 zip / dmg / ipa；Release 标题为「口袋触控板 PocketPad vX.Y.Z」，说明正文顶部有「电脑端 / 手机端分别下载哪个文件」的对照表；重复推送同一标签时改为覆盖上传并更新说明。
 - 非标签构建的版本号是 `0.0.0-dev.<短 SHA>`，产物只在 Actions 的 Artifacts 里，不会发 Release。
 
 发新版只需要：
 
 ```bash
-git tag v1.0.2 && git push origin v1.0.2
+git tag v1.0.3 && git push origin v1.0.3
 ```
 
 ## 当前状态
@@ -99,7 +104,7 @@ swift run PocketPadReceiver
 
 - 菜单栏出现 `PocketPad`，终端会打印本机局域网 IP（例如 `192.168.5.8`）。
 - 首次运行如果系统弹「是否允许接受传入网络连接」，点允许；没弹但 iPhone 连不上，去 系统设置 > 网络 > 防火墙 里放行。
-- **辅助功能权限**：菜单栏点 `PocketPad` → `辅助功能：未授权，点此打开设置`，在 隐私与安全性 > 辅助功能 里勾选运行它的终端（或直接添加 `.build/debug/PocketPadReceiver`）。未授权时程序仍会收包、显示状态，但不会移动光标。
+- **辅助功能权限**：菜单栏点「口袋触控板」→ `辅助功能：未授权，点此打开设置`，在 隐私与安全性 > 辅助功能 里勾选运行它的终端（或直接添加 `.build/debug/PocketPadReceiver`）。未授权时程序仍会收包、显示状态，但不会移动光标。
 - 如果 `swift run` 报 `sandbox-exec: sandbox_apply: Operation not permitted`（某些受限终端环境），改用：
 
 ```bash
@@ -144,7 +149,7 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 
 ### 3. 连接
 
-- App 里点「自动搜索局域网里的 Mac」，列表里出现 `PocketPad` 后点它；或直接在输入框填 Mac 菜单栏里显示的 IP（默认端口 49200）。
+- App 里点「自动搜索局域网里的 Mac」，列表里出现「口袋触控板」后点它；或直接在输入框填 Mac 菜单栏里显示的 IP（默认端口 49200）。
 - 连上后顶部状态变成 `已连接 · RTT xx ms`，连接卡片消失，整块屏幕就是触控面。
 
 ## 手势（默认值 = MacBook 触控板默认）

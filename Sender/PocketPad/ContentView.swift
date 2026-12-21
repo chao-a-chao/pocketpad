@@ -148,7 +148,7 @@ struct ContentView: View {
             Text("连接 Mac 端")
                 .font(.headline)
                 .foregroundColor(.white)
-            Text("先在 Mac 上运行 PocketPadReceiver，并确认两台设备在同一个 Wi‑Fi。")
+            Text("先在 Mac 上运行「口袋触控板」，并确认两台设备在同一个 Wi‑Fi。")
                 .font(.footnote)
                 .foregroundColor(.white.opacity(0.6))
                 .fixedSize(horizontal: false, vertical: true)

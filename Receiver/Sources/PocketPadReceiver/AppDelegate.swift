@@ -38,12 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.title = "PocketPad"
+        statusItem.button?.title = "口袋触控板"
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
 
-        server = UDPServer(port: port, serviceName: "PocketPad")
+        server = UDPServer(port: port, serviceName: "口袋触控板")
         server.onState = { text in
             print("[server] \(text)")
         }
@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         server.start()
 
-        print("PocketPad receiver")
+        print("PocketPad receiver (口袋触控板)")
         print("  port: udp/\(port)  bonjour: _pocketpad._udp")
         print("  lan ip: \(AppDelegate.lanAddress() ?? "unknown")")
         print("  dry-run: \(dryRun)  verbose: \(verbose)")
@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         packetsPerSecond = packetsSinceTick
         packetsSinceTick = 0
         let active = lastPacketAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
-        statusItem.button?.title = active ? "PocketPad ●" : "PocketPad"
+        statusItem.button?.title = active ? "口袋触控板 ●" : "口袋触控板"
         refreshTrust()
     }
 
@@ -203,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(disabledItem("iPhone 端填写上面的地址即可连接"))
 
         menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "退出 PocketPad", action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出 口袋触控板", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
     }

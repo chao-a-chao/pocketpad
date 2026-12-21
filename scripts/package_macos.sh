@@ -2,14 +2,15 @@
 # Builds the macOS menu bar app bundle (PocketPad.app), a zip and a dmg.
 #
 # Usage: VERSION=1.0.0 BUILD_NUMBER=1 scripts/package_macos.sh
-# Output: dist/PocketPad-<version>-macOS.zip and dist/PocketPad-<version>-macOS.dmg
+# Output: dist/PocketPad-<version>-Mac电脑端.zip and dist/PocketPad-<version>-Mac电脑端.dmg
+# (the .app bundle inside is named 口袋触控板.app)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${VERSION:-1.0.0}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 OUT_DIR="${OUT_DIR:-$ROOT/dist}"
-APP_NAME="PocketPad"
+APP_NAME="口袋触控板"
 EXECUTABLE="PocketPadReceiver"
 BUNDLE_ID="com.ch.pocketpad.receiver"
 MIN_MACOS="13.0"
@@ -88,7 +89,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 		<string>_pocketpad._udp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>PocketPad 在局域网内接收 iPhone 发来的触摸事件。</string>
+	<string>口袋触控板在局域网内接收 iPhone 发来的触摸事件。</string>
 </dict>
 </plist>
 EOF
@@ -98,8 +99,8 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 echo "==> packaging zip and dmg"
-ZIP="$OUT_DIR/$APP_NAME-$VERSION-macOS.zip"
-DMG="$OUT_DIR/$APP_NAME-$VERSION-macOS.dmg"
+ZIP="$OUT_DIR/PocketPad-$VERSION-Mac电脑端.zip"
+DMG="$OUT_DIR/PocketPad-$VERSION-Mac电脑端.dmg"
 rm -f "$ZIP" "$DMG"
 ditto -c -k --keepParent "$APP" "$ZIP"
 

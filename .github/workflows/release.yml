@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   macos:
-    name: macOS app (.app / .dmg / .zip)
+    name: Mac 电脑端 App（.app / .dmg / .zip）
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,7 @@ jobs:
           echo "build=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "Building version ${VERSION} (${GITHUB_RUN_NUMBER})"
 
-      - name: Package PocketPad.app, zip and dmg
+      - name: Package 口袋触控板.app, zip and dmg
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           BUILD_NUMBER: ${{ steps.ver.outputs.build }}
@@ -43,11 +43,12 @@ jobs:
       - name: Smoke test app bundle
         run: |
           APP_DIR="$(mktemp -d)"
-          ditto -x -k "dist/PocketPad-${{ steps.ver.outputs.version }}-macOS.zip" "$APP_DIR"
-          APP="$APP_DIR/PocketPad.app"
+          ditto -x -k "dist/PocketPad-${{ steps.ver.outputs.version }}-Mac电脑端.zip" "$APP_DIR"
+          APP="$APP_DIR/口袋触控板.app"
+          test -d "$APP"
           codesign --verify --deep --strict "$APP"
           lipo -archs "$APP/Contents/MacOS/PocketPadReceiver"
-          plutil -p "$APP/Contents/Info.plist" | grep -E "CFBundleIdentifier|LSUIElement|CFBundleShortVersionString"
+          plutil -p "$APP/Contents/Info.plist" | grep -E "CFBundleIdentifier|CFBundleDisplayName|LSUIElement|CFBundleShortVersionString"
           "$APP/Contents/MacOS/PocketPadReceiver" --dry-run --port 49299 > "$APP_DIR/receiver.log" 2>&1 &
           PID=$!
           sleep 2
@@ -57,14 +58,14 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketPad-macOS-${{ steps.ver.outputs.version }}
+          name: PocketPad-Mac电脑端-${{ steps.ver.outputs.version }}
           path: |
             dist/*.zip
             dist/*.dmg
           if-no-files-found: error
 
   ios:
-    name: iOS app (unsigned .ipa)
+    name: iPhone 手机端 App（无签名 .ipa）
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -89,14 +90,16 @@ jobs:
 
       - name: Verify ipa
         run: |
-          IPA="dist/PocketPad-${{ steps.ver.outputs.version }}-iOS-unsigned.ipa"
+          IPA="dist/PocketPad-${{ steps.ver.outputs.version }}-iPhone手机端-未签名.ipa"
           unzip -l "$IPA"
           unzip -l "$IPA" | grep -q "Payload/PocketPad.app/Assets.car"
           unzip -l "$IPA" | grep -q "Payload/PocketPad.app/PocketPad"
+          unzip -p "$IPA" "Payload/PocketPad.app/Info.plist" > /tmp/ios-info.plist
+          plutil -p /tmp/ios-info.plist | grep -E "CFBundleDisplayName|CFBundleIdentifier"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketPad-iOS-${{ steps.ver.outputs.version }}
+          name: PocketPad-iPhone手机端-${{ steps.ver.outputs.version }}
           path: dist/*.ipa
           if-no-files-found: error
 
@@ -119,9 +122,36 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
+          VERSION="${TAG#v}"
+          NOTES="$(mktemp)"
+          cat > "$NOTES" <<'EOF'
+          # 口袋触控板 PocketPad @VERSION@
+
+          **先说结论：电脑装「Mac电脑端」，手机装「iPhone手机端」，两端都要装。**
+
+          | 装到哪里 | 下载哪个文件 | 怎么安装 |
+          | --- | --- | --- |
+          | 💻 **电脑端（Mac）**<br>接收端，装在 Mac 上 | `PocketPad-@VERSION@-Mac电脑端.dmg`<br>（或 `PocketPad-@VERSION@-Mac电脑端.zip`） | 打开 dmg，把「口袋触控板」拖进「应用程序」；首次打开若被拦截，右键 →「打开」；再到 系统设置 › 隐私与安全性 › 辅助功能 里勾选「口袋触控板」 |
+          | 📱 **手机端（iPhone）**<br>发送端，装在 iPhone 上 | `PocketPad-@VERSION@-iPhone手机端-未签名.ipa` | 无签名包，需用自己的 Apple ID 重签后安装：Sideloadly / AltStore / SideStore 拖入 ipa 即可（免费账号 7 天需重签一次），或用 Xcode 打开源码工程选自己的 Team 后 ⌘R 安装 |
+
+          ### 使用顺序
+
+          1. Mac 上启动「口袋触控板」→ 菜单栏出现「口袋触控板」图标。
+          2. iPhone 上打开「口袋触控板」（桌面图标名字就是「口袋触控板」）→ 点「自动搜索局域网里的 Mac」→ 选中列表里的「口袋触控板」→ 连接。
+          3. 顶部显示「已连接 · RTT xx ms」后，整块手机屏幕就是触控板。
+
+          > 想横屏操作：手机端点右上角齿轮 →「屏幕」→「屏幕方向」→「横屏（操作模式）」。
+
+          ---
+
+          版本 @VERSION@ · 仓库源码与完整说明见 [README](https://github.com/@REPO@#readme)
+          EOF
+          sed -i "s/@VERSION@/${VERSION}/g; s|@REPO@|${GITHUB_REPOSITORY}|g" "$NOTES"
+          cat "$NOTES"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "口袋触控板 PocketPad $TAG" --notes-file "$NOTES"
           else
             gh release create "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" \
-              --title "PocketPad $TAG" --generate-notes
+              --title "口袋触控板 PocketPad $TAG" --notes-file "$NOTES"
           fi
