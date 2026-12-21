@@ -77,6 +77,11 @@ struct ReleaseInfo: Identifiable, Decodable {
         }
         return htmlURL
     }
+
+    /// Zip archive used by the in-app updater (ditto-extractable, keeps the ad-hoc signature).
+    var updateArchiveURL: URL? {
+        assets?.first(where: { $0.name.contains("Mac-Computer.zip") })?.browserDownloadURL
+    }
 }
 
 func isVersionNewer(_ candidate: String, than current: String) -> Bool {
@@ -495,6 +500,7 @@ struct AboutView: View {
     var scrollable: Bool = true
 
     @StateObject private var updater = UpdateChecker()
+    @StateObject private var installer = UpdateInstaller()
     @State private var showChangelog = false
     @State private var showSponsor = false
     @Environment(\.openURL) private var openURL
@@ -559,6 +565,7 @@ struct AboutView: View {
                 .padding(.top, 2)
             HStack(spacing: 8) {
                 Button {
+                    installer.reset()
                     Task { await updater.check() }
                 } label: {
                     HStack(spacing: 5) {
@@ -606,17 +613,7 @@ struct AboutView: View {
                         .foregroundColor(.secondary)
                         .lineLimit(8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 8) {
-                        Button("下载更新 v\(release.version)") {
-                            openURL(release.preferredDownloadURL)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        Button("查看发布页") {
-                            openURL(release.htmlURL)
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .controlSize(.small)
+                    updateControls(for: release)
                 } else if updater.statusIsError {
                     Button("打开 Releases 页面") {
                         openURL(AppInfo.releasesPageURL)
@@ -627,6 +624,84 @@ struct AboutView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func updateControls(for release: ReleaseInfo) -> some View {
+        switch installer.phase {
+        case .idle:
+            HStack(spacing: 8) {
+                Button {
+                    Task { await installer.start(release: release) }
+                } label: {
+                    Label("立即更新到 v\(release.version)", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                Button("查看发布页") {
+                    openURL(release.htmlURL)
+                }
+                .buttonStyle(.bordered)
+            }
+            .controlSize(.small)
+
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 8) {
+                    Button("重试") {
+                        Task { await installer.start(release: release) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("查看发布页") {
+                        openURL(release.htmlURL)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .controlSize(.small)
+            }
+
+        case .downloading(let progress):
+            VStack(alignment: .leading, spacing: 5) {
+                ProgressView(value: progress)
+                    .progressViewStyle(.linear)
+                Text("正在下载 v\(release.version)… \(Int((progress * 100).rounded()))%")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+            }
+
+        case .extracting:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("正在解压更新包…")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+        case .installing:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("正在安装，完成后会自动重新启动…")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+        case .done:
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(.green)
+                Text("更新完成，正在重新启动…")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
     }
 

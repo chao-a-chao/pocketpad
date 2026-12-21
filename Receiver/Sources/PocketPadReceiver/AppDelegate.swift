@@ -88,6 +88,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         RunLoop.main.add(timer, forMode: .common)
         statsTimer = timer
 
+        // Headless self-update, used by smoke tests: check, download, swap the bundle, exit.
+        if args.contains("--update-now") {
+            Task { @MainActor in
+                let checker = UpdateChecker()
+                await checker.check()
+                guard let release = checker.update else {
+                    print("[update] nothing to install: \(checker.statusText ?? "-")")
+                    exit(0)
+                }
+                print("[update] installing \(release.tagName) from \(release.updateArchiveURL?.absoluteString ?? "-")")
+                let installer = UpdateInstaller()
+                await installer.start(release: release, relaunch: false)
+                switch installer.phase {
+                case .done:
+                    print("[update] installed \(release.tagName) OK")
+                    exit(0)
+                case .failed(let message):
+                    print("[update] failed: \(message)")
+                    exit(1)
+                default:
+                    print("[update] unexpected phase: \(installer.phase)")
+                    exit(1)
+                }
+            }
+            return
+        }
+
         if args.contains("--show-about") {
             aboutController.show(autoCheck: true)
         }

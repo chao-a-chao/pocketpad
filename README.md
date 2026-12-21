@@ -216,7 +216,9 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 
 - **入口**：Mac 菜单栏 →「关于 口袋触控板…」/「检查更新…」；iPhone → 设置（右上角齿轮）→「关于」→「关于 口袋触控板」。
 - **内容**：应用图标、中文名、版本号胶囊、「检查更新」「更新记录」按钮，以及四张卡片——作者（`chao-a-chao`）、开源仓库（`pocketpad`）、赞助支持（打赏作者）、意见反馈（GitHub Issues）。
-- **内部更新**：请求 GitHub API `repos/chao-a-chao/pocketpad/releases/latest`，把 `tag_name` 与当前 `CFBundleShortVersionString` 按数字段比较。有新版会显示更新说明和下载按钮（Mac 直接下载 `Mac-Computer.dmg`，iPhone 跳到发布页）；已是最新会提示「已是最新版本」；网络失败给出错误提示和「打开 Releases 页面」。Mac 端启动 3 秒后还会静默检查一次，有新版直接在菜单里提示。
+- **内部更新（应用内完成，不跳网页）**：请求 GitHub API `repos/chao-a-chao/pocketpad/releases/latest`，把 `tag_name` 与当前 `CFBundleShortVersionString` 按数字段比较。有新版会显示更新说明和「立即更新到 vX」按钮；已是最新会提示「已是最新版本」；网络失败给出错误提示和「打开 Releases 页面」。Mac 端启动 3 秒后还会静默检查一次，有新版直接在菜单里提示。
+  - **Mac 端（v1.0.8 起自动安装）**：点「立即更新到 vX」→ 应用内显示下载进度 → 下载 `Mac-Computer.zip` → 解压并校验包内 `CFBundleIdentifier` / 版本号 / `codesign` 签名 → 在应用所在目录原子替换 `.app`（失败自动回滚、保留备份）→ 自动重新启动新版本。若当前是从下载目录/App Translocation 运行或对所在目录没有写权限，会给出明确提示并保留「查看发布页」兜底。隐藏参数 `PocketPadReceiver --update-now` 可无界面执行完整自更新（便于冒烟测试）。
+  - **iPhone 端（应用内下载更新包）**：点「立即更新到 vX」→ 应用内显示进度把 `.ipa` 下载到本机 Documents → 若安装了 AltStore / SideStore 可直接一键交给它们安装，否则用系统分享面板存储或用 Sideloadly 安装（iOS 系统不允许 App 自行覆盖安装自身）。
 - **更新记录**：拉取最近 15 个 Release，显示版本号、日期、更新说明、发布页链接，并标出当前版本。
 - **界面风格**：关于页、赞助页、更新记录页均采用 Apple 原生控件与设计规范——iPhone 用 `List(.insetGrouped)`、SF Symbols、系统语义色；Mac 用 `Form(.grouped)` 与标准按钮，自动跟随系统深浅色。
 - **打赏作者**：已内置作者的微信支付收款码（v1.0.5 起）：
@@ -262,7 +264,8 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - 长按拖动有 0.32 秒等待；如果觉得累，后续改成「轻点后快速再按住即拖动」。
 - 横屏操作模式（v1.0.2）：新增「屏幕方向」设置与横屏自适应布局，已装到 iPhone 13 真机。iOS 端切到后台会断开，回前台自动重连（当前实现是回前台后连接仍在，UDP 无连接状态，直接继续发包即可）。
 - 关于页与内部更新（v1.0.4）：两端新增关于页（检查更新 / 更新记录 / 作者 / 开源仓库 / 赞助支持 / 意见反馈）。
-- 苹果风格与打赏（v1.0.5）：关于页 / 赞助页 / 更新记录页改为 Apple 原生风格（iOS `List(.insetGrouped)`、macOS `Form(.grouped)`、SF Symbols、系统语义色）；内置作者的微信支付收款码，Mac 与 iPhone 两端「赞助支持」均可直接扫码打赏。
+- 苹果风格与打赏（v1.0.5）：关于页 / 赞助页 / 更新记录页改为 Apple 原生风格；内置作者的微信支付收款码，Mac 与 iPhone 两端「赞助支持」均可直接扫码打赏。
+- 应用内自动更新（v1.0.8）：Mac 端关于页点「立即更新」即可在应用内下载、校验并替换安装后自动重启（已用 1.0.6 → 1.0.7 实测通过）；iPhone 端应用内下载 ipa 后交给 AltStore / SideStore 或分享面板安装。
 - 水平滚动方向如果和你的预期相反，告诉我，把 `EventSynthesizer.postScroll` 里 `wheel2` 的符号翻一下即可。
 
 ## 下一步路线

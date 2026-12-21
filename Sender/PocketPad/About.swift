@@ -159,6 +159,85 @@ final class UpdateChecker: ObservableObject {
     }
 }
 
+// MARK: - In-app update downloader (iPhone)
+
+/// Downloads the release's unsigned .ipa inside the app with progress. iOS does not allow an
+/// app to replace itself, so when the download finishes we offer AltStore / SideStore deep
+/// links and the system share sheet instead of opening a web page.
+@MainActor
+final class UpdateDownloader: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        case downloading(Double)
+        case done(URL)
+        case failed(String)
+    }
+
+    @Published var phase: Phase = .idle
+
+    func reset() {
+        phase = .idle
+    }
+
+    func start(release: ReleaseInfo) async {
+        if case .downloading = phase { return }
+        guard let asset = release.assets?.first(where: { $0.name.hasSuffix(".ipa") }) else {
+            phase = .failed("这个版本没有提供 iPhone 安装包")
+            return
+        }
+
+        phase = .downloading(0)
+        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let destination = directory.appendingPathComponent("PocketPad-\(release.version).ipa")
+
+        do {
+            try? FileManager.default.removeItem(at: destination)
+            var request = URLRequest(url: asset.browserDownloadURL)
+            request.setValue("PocketPad/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
+            request.timeoutInterval = 30
+
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw UpdateError.http(0)
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                throw UpdateError.http(http.statusCode)
+            }
+
+            let total = http.expectedContentLength
+            guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+                throw UpdateError.http(0)
+            }
+            let handle = try FileHandle(forWritingTo: destination)
+            defer { try? handle.close() }
+
+            var received: Int64 = 0
+            var buffer = Data()
+            buffer.reserveCapacity(128 * 1024)
+
+            for try await byte in bytes {
+                buffer.append(byte)
+                if buffer.count >= 128 * 1024 {
+                    try handle.write(contentsOf: buffer)
+                    received += Int64(buffer.count)
+                    buffer.removeAll(keepingCapacity: true)
+                    if total > 0 {
+                        phase = .downloading(min(1.0, Double(received) / Double(total)))
+                    }
+                }
+            }
+            if !buffer.isEmpty {
+                try handle.write(contentsOf: buffer)
+                received += Int64(buffer.count)
+            }
+            phase = .done(destination)
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            phase = .failed("下载失败：\(error.localizedDescription)")
+        }
+    }
+}
+
 // MARK: - Shared components
 
 struct AppIconBadge: View {
@@ -407,6 +486,7 @@ struct ChangelogView: View {
 
 struct AboutView: View {
     @StateObject private var updater = UpdateChecker()
+    @StateObject private var downloader = UpdateDownloader()
     @State private var showChangelog = false
     @State private var showSponsor = false
     @Environment(\.openURL) private var openURL
@@ -428,6 +508,7 @@ struct AboutView: View {
                         .foregroundColor(.secondary)
                     HStack(spacing: 10) {
                         Button {
+                            downloader.reset()
                             Task { await updater.check() }
                         } label: {
                             HStack(spacing: 5) {
@@ -481,11 +562,7 @@ struct AboutView: View {
                                 .foregroundColor(.secondary)
                                 .lineLimit(8)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Button("前往发布页下载 v\(release.version)") {
-                                openURL(release.downloadURL)
-                            }
-                            .font(.footnote.weight(.medium))
-                            .buttonStyle(.borderedProminent)
+                            updateControls(for: release)
                         } else if updater.statusIsError {
                             Button("打开 Releases 页面") {
                                 openURL(AppInfo.releasesPageURL)
@@ -529,6 +606,101 @@ struct AboutView: View {
         .task {
             if updater.statusText == nil { await updater.check() }
         }
+    }
+
+    @ViewBuilder
+    private func updateControls(for release: ReleaseInfo) -> some View {
+        switch downloader.phase {
+        case .idle:
+            HStack(spacing: 8) {
+                Button {
+                    Task { await downloader.start(release: release) }
+                } label: {
+                    Label("立即更新到 v\(release.version)", systemImage: "arrow.down.circle")
+                }
+                .font(.footnote.weight(.medium))
+                .buttonStyle(.borderedProminent)
+                Button("发布页") {
+                    openURL(release.htmlURL)
+                }
+                .font(.footnote.weight(.medium))
+                .buttonStyle(.bordered)
+            }
+
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message)
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button("重试") {
+                        Task { await downloader.start(release: release) }
+                    }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.borderedProminent)
+                    Button("发布页") {
+                        openURL(release.htmlURL)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .buttonStyle(.bordered)
+                }
+            }
+
+        case .downloading(let progress):
+            VStack(alignment: .leading, spacing: 5) {
+                ProgressView(value: progress)
+                Text("正在下载更新包… \(Int((progress * 100).rounded()))%")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+            }
+
+        case .done(let fileURL):
+            VStack(alignment: .leading, spacing: 8) {
+                Label("更新包已下载到本机", systemImage: "checkmark.circle.fill")
+                    .font(.footnote)
+                    .foregroundColor(.green)
+                Text("iOS 不允许应用自行覆盖安装，请用 AltStore / SideStore 或电脑上的 Sideloadly 安装刚下载的 ipa。")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    if let altURL = installerURL(for: release, scheme: "altstore"),
+                       UIApplication.shared.canOpenURL(altURL) {
+                        Button("用 AltStore 安装") {
+                            UIApplication.shared.open(altURL)
+                        }
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.borderedProminent)
+                    }
+                    if let sideURL = installerURL(for: release, scheme: "sidestore"),
+                       UIApplication.shared.canOpenURL(sideURL) {
+                        Button("用 SideStore 安装") {
+                            UIApplication.shared.open(sideURL)
+                        }
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.borderedProminent)
+                    }
+                    ShareLink(item: fileURL) {
+                        Label("存储 / 分享 ipa", systemImage: "square.and.arrow.up")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    private func installerURL(for release: ReleaseInfo, scheme: String) -> URL? {
+        guard let ipa = release.assets?.first(where: { $0.name.hasSuffix(".ipa") })?.browserDownloadURL else {
+            return nil
+        }
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = "install"
+        components.queryItems = [URLQueryItem(name: "url", value: ipa.absoluteString)]
+        return components.url
     }
 
     private var statusIcon: String {
