@@ -2,9 +2,8 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private var port: UInt16 = 49200
-    private let sensitivityOptions: [Double] = [1.2, 1.8, 2.4, 3.0, 4.0]
 
     private var statusItem: NSStatusItem!
     private let synth = EventSynthesizer()
@@ -20,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statsTimer: Timer?
 
     private let aboutController = AboutWindowController()
+    private let panelModel = StatusPanelModel()
+    private var popover: NSPopover?
     private var updateChecker: UpdateChecker?
     private var availableUpdate: ReleaseInfo?
 
@@ -55,14 +56,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         refreshTrust()
         if !trusted && !dryRun {
-            print("[hint] Accessibility permission is not granted yet. Events will be dropped until you grant it (menu bar item -> 打开辅助功能设置).")
+            print("[hint] Accessibility permission is not granted yet. Events will be dropped until you grant it (status panel -> 辅助功能未授权).")
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "口袋触控板"
-        let menu = NSMenu()
-        menu.delegate = self
-        statusItem.menu = menu
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(togglePopover)
+        statusItem.button?.sendAction(on: [.leftMouseUp])
+
+        configurePanelModel()
 
         server = UDPServer(port: port, serviceName: "口袋触控板")
         server.onState = { text in
@@ -119,6 +122,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             aboutController.show(autoCheck: true)
         }
 
+        if args.contains("--show-panel") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                self?.togglePopover()
+            }
+        }
+
         // Dev helper: render the About window off-screen to a PNG (no window, no focus steal).
         if let index = args.firstIndex(of: "--render-about"), index + 1 < args.count {
             let path = args[index + 1]
@@ -139,7 +148,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        // Quiet background check so the menu can show "发现新版本" without opening the About window.
+        // Dev helper: render the status panel off-screen to a PNG.
+        if let index = args.firstIndex(of: "--render-panel"), index + 1 < args.count {
+            let path = args[index + 1]
+            Task { @MainActor in
+                let renderer = ImageRenderer(content: StatusPanelView(model: panelModel))
+                renderer.scale = 2
+                if let image = renderer.nsImage,
+                   let tiff = image.tiffRepresentation,
+                   let rep = NSBitmapImageRep(data: tiff),
+                   let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: path))
+                    print("[render] wrote \(path)")
+                } else {
+                    print("[render] failed")
+                }
+                exit(0)
+            }
+            return
+        }
+
+        // Quiet background check so the panel can show "vX 可用" without opening the About window.
         if !dryRun {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
                 Task { @MainActor in
@@ -148,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.updateChecker = checker
                     await checker.check()
                     self.availableUpdate = checker.update
+                    self.panelModel.availableUpdateVersion = checker.update?.version
                 }
             }
         }
@@ -156,6 +186,96 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         synth.reset()
         server.stop()
+    }
+
+    // MARK: - Status panel model
+
+    private func configurePanelModel() {
+        panelModel.lanAddress = AppDelegate.lanAddress() ?? "未知"
+        panelModel.port = port
+        panelModel.dryRun = dryRun
+        panelModel.trusted = trusted
+        panelModel.sensitivity = synth.sensitivity
+        panelModel.naturalScroll = synth.naturalScroll
+        panelModel.momentum = synth.momentumEnabled
+        panelModel.reverseSpace = synth.reverseSpaceDirection
+
+        panelModel.onOpenAccessibility = { [weak self] in
+            self?.closePopover()
+            self?.openAccessibilitySettings()
+        }
+        panelModel.onSetSensitivity = { [weak self] value in
+            guard let self else { return }
+            self.synth.sensitivity = value
+            UserDefaults.standard.set(value, forKey: "sensitivity")
+            self.panelModel.sensitivity = value
+            print("[config] sensitivity = \(value)x")
+        }
+        panelModel.onSetNaturalScroll = { [weak self] on in
+            guard let self else { return }
+            self.synth.naturalScroll = on
+            UserDefaults.standard.set(on, forKey: "naturalScroll")
+            self.panelModel.naturalScroll = on
+            print("[config] naturalScroll = \(on)")
+        }
+        panelModel.onSetMomentum = { [weak self] on in
+            guard let self else { return }
+            self.synth.momentumEnabled = on
+            UserDefaults.standard.set(on, forKey: "momentum")
+            self.panelModel.momentum = on
+            print("[config] momentum = \(on)")
+        }
+        panelModel.onSetReverseSpace = { [weak self] on in
+            guard let self else { return }
+            self.synth.reverseSpaceDirection = on
+            UserDefaults.standard.set(on, forKey: "reverseSpaceDirection")
+            self.panelModel.reverseSpace = on
+            print("[config] reverseSpaceDirection = \(on)")
+        }
+        panelModel.onCheckForUpdates = { [weak self] in
+            self?.closePopover()
+            self?.aboutController.show(autoCheck: true)
+        }
+        panelModel.onShowAbout = { [weak self] in
+            self?.closePopover()
+            self?.aboutController.show(autoCheck: false)
+        }
+        panelModel.onQuit = {
+            NSApp.terminate(nil)
+        }
+    }
+
+    @objc private func togglePopover() {
+        if let popover, popover.isShown {
+            popover.performClose(nil)
+            return
+        }
+        refreshTrust()
+        panelModel.trusted = trusted
+        panelModel.dryRun = dryRun
+        panelModel.sensitivity = synth.sensitivity
+        panelModel.naturalScroll = synth.naturalScroll
+        panelModel.momentum = synth.momentumEnabled
+        panelModel.reverseSpace = synth.reverseSpaceDirection
+        panelModel.availableUpdateVersion = availableUpdate?.version
+
+        if popover == nil {
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.animates = true
+            popover.contentViewController = NSHostingController(rootView: StatusPanelView(model: panelModel))
+            popover.contentViewController?.view.wantsLayer = true
+            popover.contentViewController?.view.layer?.backgroundColor = NSColor.clear.cgColor
+            self.popover = popover
+        }
+        guard let button = statusItem.button else { return }
+        popover?.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover?.contentViewController?.view.window?.makeKey()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func closePopover() {
+        popover?.performClose(nil)
     }
 
     // MARK: - Permission
@@ -212,11 +332,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard synth.naturalScroll != on else { return }
             synth.naturalScroll = on
             UserDefaults.standard.set(on, forKey: "naturalScroll")
+            panelModel.naturalScroll = on
             print("[config] naturalScroll = \(on)")
         case 2:
             guard synth.momentumEnabled != on else { return }
             synth.momentumEnabled = on
             UserDefaults.standard.set(on, forKey: "momentum")
+            panelModel.momentum = on
             print("[config] momentum = \(on)")
         default:
             break
@@ -229,132 +351,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let active = lastPacketAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
         statusItem.button?.title = active ? "口袋触控板 ●" : "口袋触控板"
         refreshTrust()
+
+        panelModel.active = active
+        panelModel.remote = lastRemote
+        panelModel.packetsPerSecond = packetsPerSecond
+        panelModel.trusted = trusted
+        panelModel.dryRun = dryRun
     }
 
-    // MARK: - Menu
+    // MARK: - Actions
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        refreshTrust()
-        menu.removeAllItems()
-
-        let active = lastPacketAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
-        if active {
-            menu.addItem(disabledItem("已连接 \(lastRemote) · \(packetsPerSecond) 包/秒"))
-        } else {
-            menu.addItem(disabledItem("等待 iPhone 连接 · udp/\(port)"))
-        }
-
-        if dryRun {
-            menu.addItem(disabledItem("当前为 --dry-run：只记录，不注入事件"))
-        } else if trusted {
-            menu.addItem(disabledItem("辅助功能：已授权"))
-        } else {
-            let item = NSMenuItem(title: "辅助功能：未授权，点此打开设置", action: #selector(openAccessibilitySettings), keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
-        }
-
-        menu.addItem(.separator())
-
-        let sensitivityItem = NSMenuItem(title: "指针灵敏度", action: nil, keyEquivalent: "")
-        let sensitivityMenu = NSMenu()
-        for value in sensitivityOptions {
-            let item = NSMenuItem(title: String(format: "%.1f×", value), action: #selector(setSensitivity(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = value
-            item.state = abs(synth.sensitivity - value) < 0.01 ? .on : .off
-            sensitivityMenu.addItem(item)
-        }
-        sensitivityItem.submenu = sensitivityMenu
-        menu.addItem(sensitivityItem)
-
-        let naturalItem = NSMenuItem(title: "自然滚动", action: #selector(toggleNaturalScroll), keyEquivalent: "")
-        naturalItem.target = self
-        naturalItem.state = synth.naturalScroll ? .on : .off
-        menu.addItem(naturalItem)
-
-        let momentumItem = NSMenuItem(title: "滚动惯性", action: #selector(toggleMomentum), keyEquivalent: "")
-        momentumItem.target = self
-        momentumItem.state = synth.momentumEnabled ? .on : .off
-        menu.addItem(momentumItem)
-
-        let reverseItem = NSMenuItem(title: "反转桌面切换方向", action: #selector(toggleReverseSpace), keyEquivalent: "")
-        reverseItem.target = self
-        reverseItem.state = synth.reverseSpaceDirection ? .on : .off
-        menu.addItem(reverseItem)
-
-        menu.addItem(.separator())
-        menu.addItem(disabledItem("本机地址 \(AppDelegate.lanAddress() ?? "未知") · 端口 \(port)"))
-        menu.addItem(disabledItem("iPhone 端填写上面的地址即可连接"))
-
-        menu.addItem(.separator())
-
-        if let update = availableUpdate {
-            let updateItem = NSMenuItem(title: "发现新版本 v\(update.version)，点此查看", action: #selector(showAboutWindow), keyEquivalent: "")
-            updateItem.target = self
-            menu.addItem(updateItem)
-        }
-        let checkItem = NSMenuItem(title: "检查更新…", action: #selector(checkForUpdates), keyEquivalent: "")
-        checkItem.target = self
-        menu.addItem(checkItem)
-
-        let aboutItem = NSMenuItem(title: "关于 口袋触控板…", action: #selector(showAboutWindow), keyEquivalent: "")
-        aboutItem.target = self
-        menu.addItem(aboutItem)
-
-        menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "退出 口袋触控板", action: #selector(quit), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
-    }
-
-    private func disabledItem(_ title: String) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.isEnabled = false
-        return item
-    }
-
-    @objc private func openAccessibilitySettings() {
+    private func openAccessibilitySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
-    }
-
-    @objc private func setSensitivity(_ sender: NSMenuItem) {
-        guard let value = sender.representedObject as? Double else { return }
-        synth.sensitivity = value
-        UserDefaults.standard.set(value, forKey: "sensitivity")
-        print("[config] sensitivity = \(value)x")
-    }
-
-    @objc private func toggleNaturalScroll() {
-        synth.naturalScroll.toggle()
-        UserDefaults.standard.set(synth.naturalScroll, forKey: "naturalScroll")
-        print("[config] naturalScroll = \(synth.naturalScroll)")
-    }
-
-    @objc private func toggleMomentum() {
-        synth.momentumEnabled.toggle()
-        UserDefaults.standard.set(synth.momentumEnabled, forKey: "momentum")
-        print("[config] momentum = \(synth.momentumEnabled)")
-    }
-
-    @objc private func toggleReverseSpace() {
-        synth.reverseSpaceDirection.toggle()
-        UserDefaults.standard.set(synth.reverseSpaceDirection, forKey: "reverseSpaceDirection")
-        print("[config] reverseSpaceDirection = \(synth.reverseSpaceDirection)")
-    }
-
-    @objc private func showAboutWindow() {
-        aboutController.show(autoCheck: false)
-    }
-
-    @objc private func checkForUpdates() {
-        aboutController.show(autoCheck: true)
-    }
-
-    @objc private func quit() {
-        NSApp.terminate(nil)
     }
 
     // MARK: - LAN address

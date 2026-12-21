@@ -177,10 +177,11 @@ final class UpdateChecker: ObservableObject {
 
 private enum AboutStyle {
     static let cardRadius: CGFloat = 12
-    static let cardFill = Color(nsColor: .controlBackgroundColor)
-    static let cardStroke = Color(nsColor: .separatorColor).opacity(0.45)
+    /// Frosted-glass cards: translucent fill over the vibrancy backdrop.
+    static let cardFill = Color(nsColor: .controlBackgroundColor).opacity(0.58)
+    static let cardStroke = Color(nsColor: .separatorColor).opacity(0.4)
     static let pageBackground = Color(nsColor: .windowBackgroundColor)
-    static let rowDivider = Color(nsColor: .separatorColor).opacity(0.55)
+    static let rowDivider = Color(nsColor: .separatorColor).opacity(0.45)
 }
 
 /// Inset grouped card, like a section in macOS System Settings / iOS insetGrouped list.
@@ -506,15 +507,22 @@ struct AboutView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Group {
+        ZStack {
             if scrollable {
-                ScrollView { content }
+                VisualEffectBackground(material: .underWindowBackground, blending: .behindWindow)
+                    .ignoresSafeArea()
             } else {
-                content
+                AboutStyle.pageBackground
+            }
+            Group {
+                if scrollable {
+                    ScrollView { content }
+                } else {
+                    content
+                }
             }
         }
         .frame(width: 400, height: 600)
-        .background(AboutStyle.pageBackground)
         .sheet(isPresented: $showChangelog) {
             ChangelogView(updater: updater)
                 .frame(width: 420, height: 520)
@@ -544,7 +552,7 @@ struct AboutView: View {
                 .padding(.top, 2)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 24)
+        .padding(.top, 30)
         .padding(.bottom, 18)
         .frame(maxWidth: .infinity)
     }
@@ -744,11 +752,17 @@ final class AboutWindowController {
         if window == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 400, height: 600),
-                styleMask: [.titled, .closable, .miniaturizable],
+                styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
             window.title = "关于 口袋触控板"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.isMovableByWindowBackground = true
+            window.backgroundColor = .clear
+            window.isOpaque = false
+            window.hasShadow = true
             window.isReleasedWhenClosed = false
             window.center()
             window.contentView = NSHostingView(rootView: AboutView(autoCheck: autoCheck))
