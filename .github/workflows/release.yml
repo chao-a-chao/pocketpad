@@ -1,0 +1,127 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: macOS app (.app / .dmg / .zip)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0-dev.$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Building version ${VERSION} (${GITHUB_RUN_NUMBER})"
+
+      - name: Package PocketPad.app, zip and dmg
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          BUILD_NUMBER: ${{ steps.ver.outputs.build }}
+          UNIVERSAL: "1"
+        run: ./scripts/package_macos.sh
+
+      - name: Smoke test app bundle
+        run: |
+          APP_DIR="$(mktemp -d)"
+          ditto -x -k "dist/PocketPad-${{ steps.ver.outputs.version }}-macOS.zip" "$APP_DIR"
+          APP="$APP_DIR/PocketPad.app"
+          codesign --verify --deep --strict "$APP"
+          lipo -archs "$APP/Contents/MacOS/PocketPadReceiver"
+          plutil -p "$APP/Contents/Info.plist" | grep -E "CFBundleIdentifier|LSUIElement|CFBundleShortVersionString"
+          "$APP/Contents/MacOS/PocketPadReceiver" --dry-run --port 49299 > "$APP_DIR/receiver.log" 2>&1 &
+          PID=$!
+          sleep 2
+          kill "$PID" || true
+          cat "$APP_DIR/receiver.log"
+          grep -q "listening on udp/49299" "$APP_DIR/receiver.log"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketPad-macOS-${{ steps.ver.outputs.version }}
+          path: |
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error
+
+  ios:
+    name: iOS app (unsigned .ipa)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0-dev.$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          xcodebuild -version
+
+      - name: Archive unsigned .ipa
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          BUILD_NUMBER: ${{ steps.ver.outputs.build }}
+        run: ./scripts/package_ios.sh
+
+      - name: Verify ipa
+        run: |
+          IPA="dist/PocketPad-${{ steps.ver.outputs.version }}-iOS-unsigned.ipa"
+          unzip -l "$IPA"
+          unzip -l "$IPA" | grep -q "Payload/PocketPad.app/Assets.car"
+          unzip -l "$IPA" | grep -q "Payload/PocketPad.app/PocketPad"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketPad-iOS-${{ steps.ver.outputs.version }}
+          path: dist/*.ipa
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Show artifacts
+        run: ls -lh artifacts
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" artifacts/* --repo "$GITHUB_REPOSITORY" \
+              --title "PocketPad $TAG" --generate-notes
+          fi

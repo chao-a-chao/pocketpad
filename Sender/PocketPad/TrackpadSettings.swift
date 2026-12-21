@@ -1,0 +1,131 @@
+import Foundation
+import Combine
+
+/// User-facing trackpad behaviour, mirroring macOS System Settings > Trackpad.
+/// Every change is persisted in UserDefaults immediately and picked up live by
+/// TouchSurfaceView (which reads the properties on each touch event).
+final class TrackpadSettings: ObservableObject {
+    enum SecondaryClick: Int, CaseIterable, Identifiable {
+        case twoFinger = 0
+        case bottomRight = 1
+        case off = 2
+
+        var id: Int { rawValue }
+
+        var title: String {
+            switch self {
+            case .twoFinger: return "双指轻点"
+            case .bottomRight: return "右下角点按"
+            case .off: return "关闭"
+            }
+        }
+    }
+
+    private let defaults = UserDefaults.standard
+
+    // MARK: - 光标与点按
+
+    @Published var tapToClick: Bool {
+        didSet { defaults.set(tapToClick, forKey: "tp.tapToClick") }
+    }
+
+    @Published var secondaryClickRaw: Int {
+        didSet { defaults.set(secondaryClickRaw, forKey: "tp.secondaryClick") }
+    }
+
+    var secondaryClick: SecondaryClick {
+        SecondaryClick(rawValue: secondaryClickRaw) ?? .twoFinger
+    }
+
+    /// Multiplier applied to one-finger pointer deltas (0.4x – 2.4x).
+    @Published var pointerSpeed: Double {
+        didSet { defaults.set(pointerSpeed, forKey: "tp.pointerSpeed") }
+    }
+
+    // MARK: - 滚动与缩放
+
+    /// Mirrored to the Mac receiver through a config packet (key 1).
+    @Published var naturalScroll: Bool {
+        didSet {
+            defaults.set(naturalScroll, forKey: "tp.naturalScroll")
+            if oldValue != naturalScroll { onConfigChange?(1, naturalScroll) }
+        }
+    }
+
+    /// Mirrored to the Mac receiver through a config packet (key 2).
+    @Published var momentum: Bool {
+        didSet {
+            defaults.set(momentum, forKey: "tp.momentum")
+            if oldValue != momentum { onConfigChange?(2, momentum) }
+        }
+    }
+
+    @Published var zoomEnabled: Bool {
+        didSet { defaults.set(zoomEnabled, forKey: "tp.zoomEnabled") }
+    }
+
+    @Published var rotateEnabled: Bool {
+        didSet { defaults.set(rotateEnabled, forKey: "tp.rotateEnabled") }
+    }
+
+    @Published var smartZoomEnabled: Bool {
+        didSet { defaults.set(smartZoomEnabled, forKey: "tp.smartZoomEnabled") }
+    }
+
+    @Published var pageSwipeEnabled: Bool {
+        didSet { defaults.set(pageSwipeEnabled, forKey: "tp.pageSwipeEnabled") }
+    }
+
+    // MARK: - 更多手势
+
+    /// 0 off, 3 or 4 fingers swiping up.
+    @Published var missionControlFingers: Int {
+        didSet { defaults.set(missionControlFingers, forKey: "tp.missionControl") }
+    }
+
+    /// 0 off, 3 or 4 fingers swiping down.
+    @Published var appExposeFingers: Int {
+        didSet { defaults.set(appExposeFingers, forKey: "tp.appExpose") }
+    }
+
+    /// 0 off, 3 or 4 fingers swiping left / right.
+    @Published var spaceSwipeFingers: Int {
+        didSet { defaults.set(spaceSwipeFingers, forKey: "tp.spaceSwipe") }
+    }
+
+    /// Four-finger pinch.
+    @Published var launchpadEnabled: Bool {
+        didSet { defaults.set(launchpadEnabled, forKey: "tp.launchpad") }
+    }
+
+    /// Four-finger spread.
+    @Published var showDesktopEnabled: Bool {
+        didSet { defaults.set(showDesktopEnabled, forKey: "tp.showDesktop") }
+    }
+
+    /// Three-finger tap.
+    @Published var lookUpEnabled: Bool {
+        didSet { defaults.set(lookUpEnabled, forKey: "tp.lookUp") }
+    }
+
+    /// Called when a receiver-side setting changes: (config key, value).
+    var onConfigChange: ((Int, Bool) -> Void)?
+
+    init() {
+        tapToClick = defaults.object(forKey: "tp.tapToClick") as? Bool ?? true
+        secondaryClickRaw = defaults.object(forKey: "tp.secondaryClick") as? Int ?? SecondaryClick.twoFinger.rawValue
+        pointerSpeed = defaults.object(forKey: "tp.pointerSpeed") as? Double ?? 1.0
+        naturalScroll = defaults.object(forKey: "tp.naturalScroll") as? Bool ?? true
+        momentum = defaults.object(forKey: "tp.momentum") as? Bool ?? true
+        zoomEnabled = defaults.object(forKey: "tp.zoomEnabled") as? Bool ?? true
+        rotateEnabled = defaults.object(forKey: "tp.rotateEnabled") as? Bool ?? true
+        smartZoomEnabled = defaults.object(forKey: "tp.smartZoomEnabled") as? Bool ?? true
+        pageSwipeEnabled = defaults.object(forKey: "tp.pageSwipeEnabled") as? Bool ?? true
+        missionControlFingers = defaults.object(forKey: "tp.missionControl") as? Int ?? 3
+        appExposeFingers = defaults.object(forKey: "tp.appExpose") as? Int ?? 3
+        spaceSwipeFingers = defaults.object(forKey: "tp.spaceSwipe") as? Int ?? 3
+        launchpadEnabled = defaults.object(forKey: "tp.launchpad") as? Bool ?? true
+        showDesktopEnabled = defaults.object(forKey: "tp.showDesktop") as? Bool ?? true
+        lookUpEnabled = defaults.object(forKey: "tp.lookUp") as? Bool ?? true
+    }
+}
