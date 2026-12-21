@@ -165,10 +165,10 @@ final class UpdateChecker: ObservableObject {
     }
 }
 
-// MARK: - Shared small views
+// MARK: - Shared components
 
 struct AppIconBadge: View {
-    var size: CGFloat = 68
+    var size: CGFloat = 72
 
     var body: some View {
         ZStack {
@@ -188,27 +188,14 @@ struct AppIconBadge: View {
                 .foregroundColor(.white)
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+        .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
     }
 }
 
-struct InfoPill: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .medium))
-            .monospacedDigit()
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                Capsule().fill(Color.primary.opacity(0.07))
-            )
-    }
-}
-
-struct InfoCard: View {
+/// Settings-style row: colored rounded-square SF Symbol + title + subtitle + chevron.
+struct SettingsRow: View {
     let icon: String
+    let tint: Color
     let title: String
     let subtitle: String
     let action: () -> Void
@@ -217,26 +204,31 @@ struct InfoCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            HStack(spacing: 10) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundColor(.accentColor)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint))
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.body)
+                Spacer(minLength: 8)
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .font(.callout)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Color(nsColor: .tertiaryLabelColor))
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .padding(.horizontal, 4)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.primary.opacity(hovering ? 0.09 : 0.05))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(hovering ? Color.primary.opacity(0.05) : Color.clear)
             )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -256,7 +248,7 @@ enum SponsorAssets {
     static func load() -> [SponsorItem] {
         var items: [SponsorItem] = []
         let candidates: [(String, [String])] = [
-            ("微信", ["sponsor_wechat", "SponsorWechat"]),
+            ("微信支付", ["sponsor_wechat", "SponsorWechat"]),
             ("支付宝", ["sponsor_alipay", "SponsorAlipay"])
         ]
         for (title, names) in candidates {
@@ -279,62 +271,79 @@ struct SponsorView: View {
     private var items: [SponsorItem] { SponsorAssets.load() }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 0) {
             HStack {
-                Text("赞助支持").font(.headline)
+                Text("赞助支持")
+                    .font(.headline)
                 Spacer()
-                Button("关闭") { dismiss() }
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
 
-            Text("如果「口袋触控板」帮到了你，欢迎请作者喝杯咖啡，支持项目持续开发。")
-                .font(.footnote)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            Divider()
 
-            if items.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 30))
-                        .foregroundColor(.pink)
-                    Text("打赏方式即将上线")
-                        .font(.subheadline.weight(.medium))
-                    Text("可以先给仓库点个 Star ⭐，这也是对作者最大的支持。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05)))
-            } else {
-                HStack(alignment: .top, spacing: 18) {
-                    ForEach(items) { item in
-                        VStack(spacing: 6) {
-                            Image(nsImage: item.image)
-                                .interpolation(.none)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 150, height: 150)
-                                .background(Color.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text(item.title)
-                                .font(.caption)
+            ScrollView {
+                VStack(spacing: 16) {
+                    if items.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 32))
+                                .foregroundColor(.pink)
+                            Text("打赏方式即将上线")
+                                .font(.headline)
+                            Text("可以先给仓库点个 Star ⭐，这也是对作者最大的支持。")
+                                .font(.callout)
                                 .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
                         }
+                        .padding(24)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color(nsColor: .controlBackgroundColor))
+                        )
+                    } else {
+                        ForEach(items) { item in
+                            VStack(spacing: 10) {
+                                Image(nsImage: item.image)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 210, height: 227)
+                                    .background(Color.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+                                    )
+                                    .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+                                Text(item.title)
+                                    .font(.callout.weight(.medium))
+                            }
+                        }
+                        Text("如果「口袋触控板」帮到了你，欢迎扫码请作者喝杯咖啡，支持项目持续开发。")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-            }
 
-            Button {
-                openURL(AppInfo.repoURL)
-            } label: {
-                Label("去 GitHub 点 Star", systemImage: "star")
+                    Button {
+                        openURL(AppInfo.repoURL)
+                    } label: {
+                        Label("去 GitHub 点 Star", systemImage: "star")
+                            .frame(minWidth: 160)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+                .padding(20)
             }
-            .buttonStyle(.borderedProminent)
         }
-        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -348,62 +357,70 @@ struct ChangelogView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("更新记录").font(.headline)
+                Text("更新记录")
+                    .font(.headline)
                 Spacer()
-                Button("关闭") { dismiss() }
+                Button("在 GitHub 查看") { openURL(AppInfo.releasesPageURL) }
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
             }
-            .padding(16)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+
             Divider()
 
             if updater.isLoadingReleases && updater.releases.isEmpty {
                 ProgressView("正在加载…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = updater.releasesError, updater.releases.isEmpty {
-                VStack(spacing: 10) {
-                    Text("加载失败：\(error)")
-                        .font(.footnote)
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 28))
                         .foregroundColor(.secondary)
+                    Text("加载失败：\(error)")
+                        .font(.callout)
+                        .foregroundColor(.secondary)
+                    Button("重试") { Task { await updater.loadReleases() } }
                     Button("打开 Releases 页面") { openURL(AppInfo.releasesPageURL) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(20)
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(updater.releases) { release in
+                Form {
+                    ForEach(updater.releases) { release in
+                        Section {
                             VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 6) {
-                                    Text(release.tagName)
-                                        .font(.system(size: 14, weight: .semibold))
-                                    if release.version == AppInfo.version {
-                                        Text("当前版本")
-                                            .font(.caption2)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Capsule().fill(Color.accentColor.opacity(0.15)))
-                                            .foregroundColor(.accentColor)
-                                    }
-                                    Spacer()
-                                    Text(release.dateText)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
                                 Text(release.notesText)
-                                    .font(.caption)
+                                    .font(.callout)
                                     .foregroundColor(.secondary)
                                     .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Button("查看发布页") { openURL(release.htmlURL) }
                                     .buttonStyle(.link)
-                                    .font(.caption)
+                                    .font(.callout)
                             }
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
+                            .padding(.vertical, 2)
+                        } header: {
+                            HStack {
+                                Text(release.tagName)
+                                if release.version == AppInfo.version {
+                                    Text("当前版本")
+                                        .font(.caption2)
+                                        .foregroundColor(.accentColor)
+                                }
+                                Spacer()
+                                Text(release.dateText)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
                         }
                     }
-                    .padding(16)
                 }
+                .formStyle(.grouped)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
         .task {
             if updater.releases.isEmpty { await updater.loadReleases() }
         }
@@ -421,77 +438,125 @@ struct AboutView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                AppIconBadge(size: 68)
-                    .padding(.top, 6)
-                Text(AppInfo.displayName)
-                    .font(.system(size: 22, weight: .bold))
-                HStack(spacing: 8) {
-                    InfoPill(text: "v\(AppInfo.version)")
-                    Button {
-                        Task { await updater.check() }
-                    } label: {
-                        HStack(spacing: 4) {
-                            if updater.isChecking {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Image(systemName: "arrow.triangle.2.circlepath")
+        Form {
+            Section {
+                VStack(spacing: 8) {
+                    AppIconBadge(size: 72)
+                        .padding(.bottom, 2)
+                    Text(AppInfo.displayName)
+                        .font(.title2.weight(.semibold))
+                    Text("版本 \(AppInfo.version)（\(AppInfo.build)）")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .monospacedDigit()
+                    Text(AppInfo.tagline)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await updater.check() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if updater.isChecking {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                }
+                                Text("检查更新")
                             }
-                            Text("检查更新")
+                            .frame(minWidth: 86)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(updater.isChecking)
+
+                        Button {
+                            showChangelog = true
+                            Task { await updater.loadReleases() }
+                        } label: {
+                            Label("更新记录", systemImage: "doc.text")
+                                .frame(minWidth: 86)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .controlSize(.regular)
+                    .padding(.top, 6)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+            }
+
+            if let text = updater.statusText {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: statusIcon)
+                                .foregroundColor(statusTint)
+                            Text(text)
+                                .font(.callout)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                        }
+                        if let release = updater.update {
+                            Text(release.notesText)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 8) {
+                                Button("下载更新 v\(release.version)") {
+                                    openURL(release.preferredDownloadURL)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                Button("查看发布页") {
+                                    openURL(release.htmlURL)
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .controlSize(.small)
+                        } else if updater.statusIsError {
+                            Button("打开 Releases 页面") {
+                                openURL(AppInfo.releasesPageURL)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                         }
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(updater.isChecking)
-
-                    Button {
-                        showChangelog = true
-                        Task { await updater.loadReleases() }
-                    } label: {
-                        Label("更新记录", systemImage: "doc.text")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .padding(.vertical, 2)
                 }
-                Text(AppInfo.tagline)
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-
-                updateStatus
-
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    InfoCard(icon: "person", title: "作者", subtitle: AppInfo.author) {
-                        openURL(AppInfo.authorURL)
-                    }
-                    InfoCard(icon: "chevron.left.forwardslash.chevron.right", title: "开源仓库", subtitle: "pocketpad") {
-                        openURL(AppInfo.repoURL)
-                    }
-                    InfoCard(icon: "heart", title: "赞助支持", subtitle: "支持项目持续开发") {
-                        showSponsor = true
-                    }
-                    InfoCard(icon: "bubble.left", title: "意见反馈", subtitle: "报告问题或提交建议") {
-                        openURL(AppInfo.issuesURL)
-                    }
-                }
-                .padding(.top, 4)
-
-                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
-                    .font(.caption2)
-                    .foregroundColor(.secondary.opacity(0.7))
-                    .padding(.top, 6)
             }
-            .padding(20)
+
+            Section {
+                SettingsRow(icon: "person.fill", tint: .blue, title: "作者", subtitle: AppInfo.author) {
+                    openURL(AppInfo.authorURL)
+                }
+                SettingsRow(icon: "chevron.left.forwardslash.chevron.right", tint: .indigo, title: "开源仓库", subtitle: "pocketpad") {
+                    openURL(AppInfo.repoURL)
+                }
+                SettingsRow(icon: "heart.fill", tint: .pink, title: "赞助支持", subtitle: "支持项目持续开发") {
+                    showSponsor = true
+                }
+                SettingsRow(icon: "bubble.left.and.bubble.right.fill", tint: .green, title: "意见反馈", subtitle: "报告问题或提交建议") {
+                    openURL(AppInfo.issuesURL)
+                }
+            }
+
+            Section {
+                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 2)
+            }
         }
-        .frame(width: 460, height: 560)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .formStyle(.grouped)
+        .frame(width: 440, height: 620)
         .sheet(isPresented: $showChangelog) {
             ChangelogView(updater: updater)
-                .frame(width: 460, height: 520)
+                .frame(width: 440, height: 540)
         }
         .sheet(isPresented: $showSponsor) {
             SponsorView()
-                .frame(width: 380, height: 400)
+                .frame(width: 360, height: 460)
         }
         .task {
             if autoCheck { await updater.check() }
@@ -501,46 +566,16 @@ struct AboutView: View {
         }
     }
 
-    @ViewBuilder
-    private var updateStatus: some View {
-        if let text = updater.statusText {
-            VStack(spacing: 8) {
-                Text(text)
-                    .font(.footnote)
-                    .foregroundColor(updater.statusIsError ? .orange : .secondary)
-                if let release = updater.update {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(release.notesText)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 8) {
-                            Button("下载更新 v\(release.version)") {
-                                openURL(release.preferredDownloadURL)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            Button("查看发布页") {
-                                openURL(release.htmlURL)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                    .padding(10)
-                    .frame(maxWidth: .infinity)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
-                } else if updater.statusIsError {
-                    Button("打开 Releases 页面") {
-                        openURL(AppInfo.releasesPageURL)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                }
-            }
-            .padding(.top, 2)
-        }
+    private var statusIcon: String {
+        if updater.statusIsError { return "exclamationmark.triangle.fill" }
+        if updater.update != nil { return "arrow.down.circle.fill" }
+        return "checkmark.circle.fill"
+    }
+
+    private var statusTint: Color {
+        if updater.statusIsError { return .orange }
+        if updater.update != nil { return .accentColor }
+        return .green
     }
 }
 
@@ -552,7 +587,7 @@ final class AboutWindowController {
     func show(autoCheck: Bool) {
         if window == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 460, height: 560),
+                contentRect: NSRect(x: 0, y: 0, width: 440, height: 620),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered,
                 defer: false

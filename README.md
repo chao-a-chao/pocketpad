@@ -2,7 +2,15 @@
 
 > 中文名 **口袋触控板**（英文/仓库名 PocketPad）。装好后 Mac 菜单栏、应用程序列表和 iPhone 桌面图标显示的都是「口袋触控板」。
 
-用 iPhone 13 当触控板控制 Mac 的最小可运行原型。目标是先验证「手感」：单指移动、轻点点击、长按拖动、双指滚动、双指轻点右键，以及 Taptic Engine 的点击反馈。
+## 项目简介
+
+「口袋触控板」是一款把闲置 iPhone 变成 Mac 无线触控板的小工具：Mac 端是常驻菜单栏的接收程序，iPhone 端是触控板 App，两端通过局域网 UDP 直连，不需要数据线，也不需要安装驱动，延迟通常在几毫秒级。
+
+它尽可能还原 MacBook 触控板的手感与操作：单指移动、轻点点击、长按拖动；双指滚动、捏合缩放、旋转、轻扫翻页、轻点右键、双击智能缩放；三指 / 四指调度中心、应用窗口、切换桌面、启动台、显示桌面与查词。并提供与 macOS「系统设置 › 触控板」对应的设置面板（轻点以点按、辅助点按、跟踪速度、自然滚动、滚动惯性、各手势开关）以及横屏操作模式。
+
+界面遵循 Apple 设计规范：系统字体与 SF Symbols、原生分组列表与系统语义色、自动适配深色模式。应用内置「关于」页，可检查更新、查看更新记录、访问开源仓库、打赏作者与提交意见反馈。
+
+适用场景：手边有闲置的 iPhone（iOS 16 及以上）和一台 macOS 13 及以上的 Mac，想在沙发上、床上或外接显示器时也能舒服地操作电脑。
 
 ```
 触控板/
@@ -82,7 +90,7 @@ VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_ios.sh
 发新版只需要：
 
 ```bash
-git tag v1.0.4 && git push origin v1.0.4
+git tag v1.0.5 && git push origin v1.0.5
 ```
 
 ## 当前状态
@@ -202,7 +210,7 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 
 设置保存在 UserDefaults（`~/Library/Preferences/` 下），重启保留。
 
-## 关于页、检查更新与打赏（v1.0.4）
+## 关于页、检查更新与打赏（v1.0.4 起）
 
 两端都内置了「关于」页：
 
@@ -210,10 +218,12 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - **内容**：应用图标、中文名、版本号胶囊、「检查更新」「更新记录」按钮，以及四张卡片——作者（`chao2949717794-arch`）、开源仓库（`pocketpad`）、赞助支持（打赏作者）、意见反馈（GitHub Issues）。
 - **内部更新**：请求 GitHub API `repos/chao2949717794-arch/pocketpad/releases/latest`，把 `tag_name` 与当前 `CFBundleShortVersionString` 按数字段比较。有新版会显示更新说明和下载按钮（Mac 直接下载 `Mac-Computer.dmg`，iPhone 跳到发布页）；已是最新会提示「已是最新版本」；网络失败给出错误提示和「打开 Releases 页面」。Mac 端启动 3 秒后还会静默检查一次，有新版直接在菜单里提示。
 - **更新记录**：拉取最近 15 个 Release，显示版本号、日期、更新说明、发布页链接，并标出当前版本。
-- **打赏作者**：支持内嵌微信 / 支付宝收款码：
-  - Mac：把图片放到 `packaging/sponsor/sponsor_wechat.png`、`packaging/sponsor/sponsor_alipay.png`，打包脚本会自动复制进 `Contents/Resources/`；
-  - iPhone：在 `Sender/PocketPad/Assets.xcassets` 里添加 `SponsorWechat`、`SponsorAlipay` 两个 imageset；
-  - 未配置二维码时显示「打赏方式即将上线 + 去 GitHub 点 Star」的占位卡片。
+- **界面风格**：关于页、赞助页、更新记录页均采用 Apple 原生控件与设计规范——iPhone 用 `List(.insetGrouped)`、SF Symbols、系统语义色；Mac 用 `Form(.grouped)` 与标准按钮，自动跟随系统深浅色。
+- **打赏作者**：已内置作者的微信支付收款码（v1.0.5 起）：
+  - Mac：图片在 `packaging/sponsor/sponsor_wechat.png`，打包脚本自动复制进 `Contents/Resources/`；
+  - iPhone：图片在 `Sender/PocketPad/Assets.xcassets/SponsorWechat.imageset/`；
+  - 如需增加支付宝，按同样方式放 `packaging/sponsor/sponsor_alipay.png` 与 `Assets.xcassets/SponsorAlipay.imageset/` 即可；
+  - 未配置任何收款码时显示「打赏方式即将上线 + 去 GitHub 点 Star」的占位卡片。
 - **命令行自检**：`PocketPadReceiver --check-update` 会无界面执行一次检查更新与更新记录拉取并打印结果（便于验证 API 解码与网络）。
 
 
@@ -251,7 +261,8 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - 合成事件在登录窗口、锁屏、部分安全输入框里无效，这是 `CGEventPost` 的边界。
 - 长按拖动有 0.32 秒等待；如果觉得累，后续改成「轻点后快速再按住即拖动」。
 - 横屏操作模式（v1.0.2）：新增「屏幕方向」设置与横屏自适应布局，已装到 iPhone 13 真机。iOS 端切到后台会断开，回前台自动重连（当前实现是回前台后连接仍在，UDP 无连接状态，直接继续发包即可）。
-- 关于页与内部更新（v1.0.4）：两端新增关于页（检查更新 / 更新记录 / 作者 / 开源仓库 / 赞助支持 / 意见反馈）；打赏二维码待作者提供图片后放入 `packaging/sponsor/`（Mac）与 `Assets.xcassets`（iOS）即可显示，目前为占位文案。
+- 关于页与内部更新（v1.0.4）：两端新增关于页（检查更新 / 更新记录 / 作者 / 开源仓库 / 赞助支持 / 意见反馈）。
+- 苹果风格与打赏（v1.0.5）：关于页 / 赞助页 / 更新记录页改为 Apple 原生风格（iOS `List(.insetGrouped)`、macOS `Form(.grouped)`、SF Symbols、系统语义色）；内置作者的微信支付收款码，Mac 与 iPhone 两端「赞助支持」均可直接扫码打赏。
 - 水平滚动方向如果和你的预期相反，告诉我，把 `EventSynthesizer.postScroll` 里 `wheel2` 的符号翻一下即可。
 
 ## 下一步路线
