@@ -82,7 +82,7 @@ VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_ios.sh
 发新版只需要：
 
 ```bash
-git tag v1.0.3 && git push origin v1.0.3
+git tag v1.0.4 && git push origin v1.0.4
 ```
 
 ## 当前状态
@@ -197,8 +197,25 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - 自然滚动：默认开（手指往上推，内容往上走），手机端「自然滚动」开关改动后会同步过来。
 - 滚动惯性：默认开，松手后按速度衰减继续滚约 0.5–1 秒，手机端可同步。
 - 反转桌面切换方向：默认关；如果左右滑动切桌面的方向和你的预期相反就勾上。
+- 检查更新…：打开「关于」窗口并立即向 GitHub 查询最新版本；有新版时菜单里也会显示「发现新版本 vX，点此查看」。
+- 关于 口袋触控板…：打开关于窗口（见下节）。
 
 设置保存在 UserDefaults（`~/Library/Preferences/` 下），重启保留。
+
+## 关于页、检查更新与打赏（v1.0.4）
+
+两端都内置了「关于」页：
+
+- **入口**：Mac 菜单栏 →「关于 口袋触控板…」/「检查更新…」；iPhone → 设置（右上角齿轮）→「关于」→「关于 口袋触控板」。
+- **内容**：应用图标、中文名、版本号胶囊、「检查更新」「更新记录」按钮，以及四张卡片——作者（`chao2949717794-arch`）、开源仓库（`pocketpad`）、赞助支持（打赏作者）、意见反馈（GitHub Issues）。
+- **内部更新**：请求 GitHub API `repos/chao2949717794-arch/pocketpad/releases/latest`，把 `tag_name` 与当前 `CFBundleShortVersionString` 按数字段比较。有新版会显示更新说明和下载按钮（Mac 直接下载 `Mac-Computer.dmg`，iPhone 跳到发布页）；已是最新会提示「已是最新版本」；网络失败给出错误提示和「打开 Releases 页面」。Mac 端启动 3 秒后还会静默检查一次，有新版直接在菜单里提示。
+- **更新记录**：拉取最近 15 个 Release，显示版本号、日期、更新说明、发布页链接，并标出当前版本。
+- **打赏作者**：支持内嵌微信 / 支付宝收款码：
+  - Mac：把图片放到 `packaging/sponsor/sponsor_wechat.png`、`packaging/sponsor/sponsor_alipay.png`，打包脚本会自动复制进 `Contents/Resources/`；
+  - iPhone：在 `Sender/PocketPad/Assets.xcassets` 里添加 `SponsorWechat`、`SponsorAlipay` 两个 imageset；
+  - 未配置二维码时显示「打赏方式即将上线 + 去 GitHub 点 Star」的占位卡片。
+- **命令行自检**：`PocketPadReceiver --check-update` 会无界面执行一次检查更新与更新记录拉取并打印结果（便于验证 API 解码与网络）。
+
 
 ## 协议（32 字节，小端）
 
@@ -234,6 +251,7 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - 合成事件在登录窗口、锁屏、部分安全输入框里无效，这是 `CGEventPost` 的边界。
 - 长按拖动有 0.32 秒等待；如果觉得累，后续改成「轻点后快速再按住即拖动」。
 - 横屏操作模式（v1.0.2）：新增「屏幕方向」设置与横屏自适应布局，已装到 iPhone 13 真机。iOS 端切到后台会断开，回前台自动重连（当前实现是回前台后连接仍在，UDP 无连接状态，直接继续发包即可）。
+- 关于页与内部更新（v1.0.4）：两端新增关于页（检查更新 / 更新记录 / 作者 / 开源仓库 / 赞助支持 / 意见反馈）；打赏二维码待作者提供图片后放入 `packaging/sponsor/`（Mac）与 `Assets.xcassets`（iOS）即可显示，目前为占位文案。
 - 水平滚动方向如果和你的预期相反，告诉我，把 `EventSynthesizer.postScroll` 里 `wheel2` 的符号翻一下即可。
 
 ## 下一步路线

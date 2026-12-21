@@ -340,6 +340,25 @@ struct SettingsSheet: View {
                 } footer: {
                     Text("亮屏已保持开启。建议在 设置 > 辅助功能 > 引导式访问 中开启，避免误触底部 Home 条和通知。")
                 }
+
+                Section {
+                    NavigationLink {
+                        AboutView()
+                    } label: {
+                        HStack {
+                            Label("关于 口袋触控板", systemImage: "info.circle")
+                            Spacer()
+                            Text("v\(AppInfo.version)")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                } header: {
+                    Text("关于")
+                } footer: {
+                    Text("检查更新、更新记录、作者、开源仓库、赞助支持与意见反馈。")
+                }
             }
             .navigationTitle("触控板")
             .navigationBarTitleDisplayMode(.inline)

@@ -17,6 +17,7 @@
 		BB0000000000000000000018 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000018 /* Haptics.swift */; };
 		BB0000000000000000000019 /* Packet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000019 /* Packet.swift */; };
 		BB000000000000000000001B /* TrackpadSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001B /* TrackpadSettings.swift */; };
+		BB000000000000000000001D /* About.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001D /* About.swift */; };
 		BB000000000000000000001C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001C /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -33,6 +34,7 @@
 		AA0000000000000000000019 /* Packet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Packet.swift; sourceTree = "<group>"; };
 		AA000000000000000000001A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA000000000000000000001B /* TrackpadSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackpadSettings.swift; sourceTree = "<group>"; };
+		AA000000000000000000001D /* About.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = About.swift; sourceTree = "<group>"; };
 		AA000000000000000000001C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -69,6 +71,7 @@
 				AA0000000000000000000018 /* Haptics.swift */,
 				AA0000000000000000000019 /* Packet.swift */,
 				AA000000000000000000001B /* TrackpadSettings.swift */,
+				AA000000000000000000001D /* About.swift */,
 				AA000000000000000000001C /* Assets.xcassets */,
 			);
 			path = PocketPad;
@@ -161,6 +164,7 @@
 				BB0000000000000000000018 /* Haptics.swift in Sources */,
 				BB0000000000000000000019 /* Packet.swift in Sources */,
 				BB000000000000000000001B /* TrackpadSettings.swift in Sources */,
+				BB000000000000000000001D /* About.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

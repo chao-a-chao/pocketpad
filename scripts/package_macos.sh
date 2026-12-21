@@ -94,6 +94,13 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
+# Optional sponsor QR codes (packaging/sponsor/sponsor_wechat.png, sponsor_alipay.png).
+for name in sponsor_wechat.png sponsor_alipay.png; do
+  if [ -f "$ROOT/packaging/sponsor/$name" ]; then
+    cp "$ROOT/packaging/sponsor/$name" "$APP/Contents/Resources/$name"
+  fi
+done
+
 # Ad-hoc signature so Gatekeeper / TCC can identify the bundle.
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"

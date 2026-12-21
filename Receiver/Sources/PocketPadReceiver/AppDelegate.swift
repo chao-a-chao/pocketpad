@@ -18,12 +18,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastRemote = "-"
     private var statsTimer: Timer?
 
+    private let aboutController = AboutWindowController()
+    private var updateChecker: UpdateChecker?
+    private var availableUpdate: ReleaseInfo?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
         dryRun = args.contains("--dry-run")
         verbose = args.contains("--verbose")
         if let index = args.firstIndex(of: "--port"), index + 1 < args.count, let value = UInt16(args[index + 1]) {
             port = value
+        }
+
+        // Headless update check, handy for smoke tests: prints the result and exits.
+        if args.contains("--check-update") {
+            Task { @MainActor in
+                let checker = UpdateChecker()
+                await checker.check()
+                print("[update] current=\(AppInfo.version) status=\(checker.statusText ?? "-")")
+                if let release = checker.update {
+                    print("[update] latest=\(release.tagName) download=\(release.preferredDownloadURL.absoluteString)")
+                }
+                await checker.loadReleases()
+                print("[update] releases=\(checker.releases.count) first=\(checker.releases.first?.tagName ?? "-") error=\(checker.releasesError ?? "-")")
+                exit(checker.statusIsError ? 1 : 0)
+            }
+            return
         }
 
         let defaults = UserDefaults.standard
@@ -66,6 +86,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         RunLoop.main.add(timer, forMode: .common)
         statsTimer = timer
+
+        if args.contains("--show-about") {
+            aboutController.show(autoCheck: true)
+        }
+
+        // Quiet background check so the menu can show "发现新版本" without opening the About window.
+        if !dryRun {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    let checker = UpdateChecker()
+                    self.updateChecker = checker
+                    await checker.check()
+                    self.availableUpdate = checker.update
+                }
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -203,6 +240,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(disabledItem("iPhone 端填写上面的地址即可连接"))
 
         menu.addItem(.separator())
+
+        if let update = availableUpdate {
+            let updateItem = NSMenuItem(title: "发现新版本 v\(update.version)，点此查看", action: #selector(showAboutWindow), keyEquivalent: "")
+            updateItem.target = self
+            menu.addItem(updateItem)
+        }
+        let checkItem = NSMenuItem(title: "检查更新…", action: #selector(checkForUpdates), keyEquivalent: "")
+        checkItem.target = self
+        menu.addItem(checkItem)
+
+        let aboutItem = NSMenuItem(title: "关于 口袋触控板…", action: #selector(showAboutWindow), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+
+        menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "退出 口袋触控板", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -243,6 +295,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         synth.reverseSpaceDirection.toggle()
         UserDefaults.standard.set(synth.reverseSpaceDirection, forKey: "reverseSpaceDirection")
         print("[config] reverseSpaceDirection = \(synth.reverseSpaceDirection)")
+    }
+
+    @objc private func showAboutWindow() {
+        aboutController.show(autoCheck: false)
+    }
+
+    @objc private func checkForUpdates() {
+        aboutController.show(autoCheck: true)
     }
 
     @objc private func quit() {
