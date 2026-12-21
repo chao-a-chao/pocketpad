@@ -27,6 +27,11 @@ final class AppModel: ObservableObject {
         settings.onConfigChange = { [weak self] key, value in
             self?.client.sendConfig(key: key, value: value)
         }
+        settings.onOrientationChange = { mode in
+            DispatchQueue.main.async {
+                OrientationController.apply(mode: mode)
+            }
+        }
         client.onState = { [weak self] state in
             DispatchQueue.main.async {
                 self?.state = state
@@ -74,6 +79,11 @@ final class AppModel: ObservableObject {
 
     func disconnect() {
         client.disconnect()
+    }
+
+    /// Applies the saved 屏幕方向 setting once the scene is on screen.
+    func applyOrientation() {
+        OrientationController.apply(mode: settings.orientationMode)
     }
 
     /// Pushes receiver-side trackpad settings whenever a connection becomes ready.

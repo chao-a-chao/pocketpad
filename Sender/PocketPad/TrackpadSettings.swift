@@ -108,8 +108,21 @@ final class TrackpadSettings: ObservableObject {
         didSet { defaults.set(lookUpEnabled, forKey: "tp.lookUp") }
     }
 
+    // MARK: - 屏幕
+
+    /// 0 auto rotate, 1 portrait only, 2 landscape only (landscape operating mode).
+    @Published var orientationMode: Int {
+        didSet {
+            defaults.set(orientationMode, forKey: "tp.orientationMode")
+            if oldValue != orientationMode { onOrientationChange?(orientationMode) }
+        }
+    }
+
     /// Called when a receiver-side setting changes: (config key, value).
     var onConfigChange: ((Int, Bool) -> Void)?
+
+    /// Called when 屏幕方向 changes: (orientation mode).
+    var onOrientationChange: ((Int) -> Void)?
 
     init() {
         tapToClick = defaults.object(forKey: "tp.tapToClick") as? Bool ?? true
@@ -127,5 +140,6 @@ final class TrackpadSettings: ObservableObject {
         launchpadEnabled = defaults.object(forKey: "tp.launchpad") as? Bool ?? true
         showDesktopEnabled = defaults.object(forKey: "tp.showDesktop") as? Bool ?? true
         lookUpEnabled = defaults.object(forKey: "tp.lookUp") as? Bool ?? true
+        orientationMode = defaults.object(forKey: "tp.orientationMode") as? Int ?? 0
     }
 }

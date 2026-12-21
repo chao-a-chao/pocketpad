@@ -5,38 +5,52 @@ struct ContentView: View {
     @State private var showSettings = false
 
     var body: some View {
-        ZStack {
-            Color.black
-                .ignoresSafeArea()
+        GeometryReader { proxy in
+            let isLandscape = proxy.size.width > proxy.size.height
+            let insets = proxy.safeAreaInsets
+            ZStack {
+                Color.black
 
-            TouchSurfaceRepresentable(client: model.client, haptics: model.haptics, settings: model.settings)
-                .ignoresSafeArea()
+                TouchSurfaceRepresentable(client: model.client, haptics: model.haptics, settings: model.settings)
 
-            VStack(spacing: 0) {
-                topBar
-                Spacer()
-                VStack(spacing: 4) {
-                    Text("单指移动 · 轻点点击 · 长按拖动 · 双指滚动 · 捏合缩放 · 双指轻点右键")
-                    Text("三指上滑 调度中心 · 下滑 应用窗口 · 左右 切桌面 · 轻点 查词")
-                    Text("四指捏合 启动台 · 四指张开 显示桌面 · 双指左右轻扫翻页")
+                VStack(spacing: 0) {
+                    topBar(isLandscape: isLandscape)
+                        .padding(.top, isLandscape ? 6 : 8)
+                    Spacer(minLength: 0)
+                    hints(isLandscape: isLandscape)
+                        .padding(.bottom, isLandscape ? 10 : 30)
                 }
-                .font(.footnote)
-                .foregroundColor(.white.opacity(0.35))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 30)
-                .allowsHitTesting(false)
-            }
+                .padding(.top, insets.top)
+                .padding(.bottom, insets.bottom)
+                .padding(.leading, insets.leading)
+                .padding(.trailing, insets.trailing)
 
-            if model.state != .ready {
-                connectCard
+                if model.state != .ready {
+                    if isLandscape {
+                        // Landscape leaves little vertical room: keep the card scrollable.
+                        ScrollView(.vertical, showsIndicators: false) {
+                            connectCard
+                                .padding(.vertical, 8)
+                        }
+                        .padding(.top, insets.top)
+                        .padding(.bottom, insets.bottom)
+                        .padding(.leading, insets.leading)
+                        .padding(.trailing, insets.trailing)
+                    } else {
+                        connectCard
+                            .padding(.top, insets.top)
+                            .padding(.bottom, insets.bottom)
+                    }
+                }
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             model.haptics.start()
+            model.applyOrientation()
         }
         .sheet(isPresented: $showSettings) {
             SettingsSheet(model: model, settings: model.settings)
@@ -45,7 +59,7 @@ struct ContentView: View {
 
     // MARK: - Top bar
 
-    private var topBar: some View {
+    private func topBar(isLandscape: Bool) -> some View {
         HStack(spacing: 10) {
             Circle()
                 .fill(statusColor)
@@ -53,6 +67,15 @@ struct ContentView: View {
             Text(statusText)
                 .font(.footnote.monospacedDigit())
                 .foregroundColor(.white.opacity(0.75))
+            if isLandscape {
+                Text("横屏")
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.55))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.08))
+                    .clipShape(Capsule())
+            }
             Spacer()
             Button {
                 showSettings = true
@@ -65,8 +88,28 @@ struct ContentView: View {
                     .clipShape(Circle())
             }
         }
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: - Bottom hints
+
+    @ViewBuilder
+    private func hints(isLandscape: Bool) -> some View {
+        VStack(spacing: 4) {
+            if isLandscape {
+                Text("单指移动/轻点/长按拖动 · 双指滚动 · 捏合缩放 · 双指轻点右键")
+                Text("三指上滑 调度中心 · 下滑 应用窗口 · 左右 切桌面 · 轻点 查词 · 四指捏合/张开 启动台/显示桌面")
+            } else {
+                Text("单指移动 · 轻点点击 · 长按拖动 · 双指滚动 · 捏合缩放 · 双指轻点右键")
+                Text("三指上滑 调度中心 · 下滑 应用窗口 · 左右 切桌面 · 轻点 查词")
+                Text("四指捏合 启动台 · 四指张开 显示桌面 · 双指左右轻扫翻页")
+            }
+        }
+        .font(.footnote)
+        .foregroundColor(.white.opacity(0.35))
+        .multilineTextAlignment(.center)
         .padding(.horizontal, 20)
-        .padding(.top, 8)
+        .allowsHitTesting(false)
     }
 
     private var statusColor: Color {
@@ -178,6 +221,7 @@ struct ContentView: View {
         .background(Color(white: 0.12))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.horizontal, 24)
+        .frame(maxWidth: 520)
     }
 }
 
@@ -248,6 +292,18 @@ struct SettingsSheet: View {
                     Text("更多手势")
                 } footer: {
                     Text("默认与 MacBook 触控板一致：调度中心 / 应用窗口 / 切换桌面用三指，启动台与显示桌面用四指。")
+                }
+
+                Section {
+                    Picker("屏幕方向", selection: $settings.orientationMode) {
+                        Text("自动旋转").tag(0)
+                        Text("竖屏").tag(1)
+                        Text("横屏（操作模式）").tag(2)
+                    }
+                } header: {
+                    Text("屏幕")
+                } footer: {
+                    Text("选“横屏（操作模式）”会把界面锁定为横屏并立即旋转；横屏时状态栏、提示文字和连接卡片会自动避开刘海与 Home 条，触控区域铺满整块屏幕。")
                 }
 
                 Section("连接") {
