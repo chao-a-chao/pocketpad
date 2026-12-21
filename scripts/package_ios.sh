@@ -3,7 +3,7 @@
 # Users re-sign it with their own Apple ID (Xcode, Sideloadly, AltStore / SideStore).
 #
 # Usage: VERSION=1.0.0 BUILD_NUMBER=1 scripts/package_ios.sh
-# Output: dist/PocketPad-<version>-iPhone手机端-未签名.ipa
+# Output: dist/PocketPad-<version>-iPhone-Phone-unsigned.ipa
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -58,7 +58,7 @@ mkdir -p "$STAGE/Payload"
 cp -R "$APP" "$STAGE/Payload/$SCHEME.app"
 rm -rf "$STAGE/Payload/$SCHEME.app/_CodeSignature"
 
-IPA="$OUT_DIR/PocketPad-$VERSION-iPhone手机端-未签名.ipa"
+IPA="$OUT_DIR/PocketPad-$VERSION-iPhone-Phone-unsigned.ipa"
 rm -f "$IPA"
 (cd "$STAGE" && zip -qry "$IPA" Payload)
 

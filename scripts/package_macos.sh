@@ -2,7 +2,7 @@
 # Builds the macOS menu bar app bundle (PocketPad.app), a zip and a dmg.
 #
 # Usage: VERSION=1.0.0 BUILD_NUMBER=1 scripts/package_macos.sh
-# Output: dist/PocketPad-<version>-Mac电脑端.zip and dist/PocketPad-<version>-Mac电脑端.dmg
+# Output: dist/PocketPad-<version>-Mac-Computer.zip and dist/PocketPad-<version>-Mac-Computer.dmg
 # (the .app bundle inside is named 口袋触控板.app)
 set -euo pipefail
 
@@ -99,8 +99,8 @@ codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 echo "==> packaging zip and dmg"
-ZIP="$OUT_DIR/PocketPad-$VERSION-Mac电脑端.zip"
-DMG="$OUT_DIR/PocketPad-$VERSION-Mac电脑端.dmg"
+ZIP="$OUT_DIR/PocketPad-$VERSION-Mac-Computer.zip"
+DMG="$OUT_DIR/PocketPad-$VERSION-Mac-Computer.dmg"
 rm -f "$ZIP" "$DMG"
 ditto -c -k --keepParent "$APP" "$ZIP"
 

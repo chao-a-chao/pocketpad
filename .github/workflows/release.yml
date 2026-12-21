@@ -43,7 +43,7 @@ jobs:
       - name: Smoke test app bundle
         run: |
           APP_DIR="$(mktemp -d)"
-          ditto -x -k "dist/PocketPad-${{ steps.ver.outputs.version }}-Mac电脑端.zip" "$APP_DIR"
+          ditto -x -k "dist/PocketPad-${{ steps.ver.outputs.version }}-Mac-Computer.zip" "$APP_DIR"
           APP="$APP_DIR/口袋触控板.app"
           test -d "$APP"
           codesign --verify --deep --strict "$APP"
@@ -90,7 +90,7 @@ jobs:
 
       - name: Verify ipa
         run: |
-          IPA="dist/PocketPad-${{ steps.ver.outputs.version }}-iPhone手机端-未签名.ipa"
+          IPA="dist/PocketPad-${{ steps.ver.outputs.version }}-iPhone-Phone-unsigned.ipa"
           unzip -l "$IPA"
           unzip -l "$IPA" | grep -q "Payload/PocketPad.app/Assets.car"
           unzip -l "$IPA" | grep -q "Payload/PocketPad.app/PocketPad"
@@ -127,12 +127,12 @@ jobs:
           cat > "$NOTES" <<'EOF'
           # 口袋触控板 PocketPad @VERSION@
 
-          **先说结论：电脑装「Mac电脑端」，手机装「iPhone手机端」，两端都要装。**
+          **先说结论：电脑装 Mac 版，手机装 iPhone 版，两端都要装。**（GitHub 附件名只支持英文，所以用 `Mac-Computer` 表示装在电脑端、`iPhone-Phone` 表示装在手机端）
 
           | 装到哪里 | 下载哪个文件 | 怎么安装 |
           | --- | --- | --- |
-          | 💻 **电脑端（Mac）**<br>接收端，装在 Mac 上 | `PocketPad-@VERSION@-Mac电脑端.dmg`<br>（或 `PocketPad-@VERSION@-Mac电脑端.zip`） | 打开 dmg，把「口袋触控板」拖进「应用程序」；首次打开若被拦截，右键 →「打开」；再到 系统设置 › 隐私与安全性 › 辅助功能 里勾选「口袋触控板」 |
-          | 📱 **手机端（iPhone）**<br>发送端，装在 iPhone 上 | `PocketPad-@VERSION@-iPhone手机端-未签名.ipa` | 无签名包，需用自己的 Apple ID 重签后安装：Sideloadly / AltStore / SideStore 拖入 ipa 即可（免费账号 7 天需重签一次），或用 Xcode 打开源码工程选自己的 Team 后 ⌘R 安装 |
+          | 💻 **电脑端（Mac）**<br>接收端，装在 Mac 上 | `PocketPad-@VERSION@-Mac-Computer.dmg`（推荐）<br>或 `PocketPad-@VERSION@-Mac-Computer.zip` | 打开 dmg，把「口袋触控板」拖进「应用程序」；首次打开若被拦截，右键 →「打开」；再到 系统设置 › 隐私与安全性 › 辅助功能 里勾选「口袋触控板」 |
+          | 📱 **手机端（iPhone）**<br>发送端，装在 iPhone 上 | `PocketPad-@VERSION@-iPhone-Phone-unsigned.ipa` | 无签名包，需用自己的 Apple ID 重签后安装：Sideloadly / AltStore / SideStore 拖入 ipa 即可（免费账号 7 天需重签一次），或用 Xcode 打开源码工程选自己的 Team 后 ⌘R 安装 |
 
           ### 使用顺序
 

@@ -45,27 +45,27 @@
 
 仓库地址：<https://github.com/chao2949717794-arch/pocketpad>，在 **Releases** 页面下载（打 `v*` 标签后由 GitHub Actions 自动构建上传）。
 
-**先看清楚装哪一端：电脑装「Mac电脑端」，手机装「iPhone手机端」，两端都要装。**
+**先看清楚装哪一端：电脑装 `Mac-Computer` 版，手机装 `iPhone-Phone` 版，两端都要装。**（GitHub Release 附件名不支持中文，所以文件名用英文标明装在哪一端）
 
 | 装到哪里 | 下载文件 | 说明 |
 |---|---|---|
-| 💻 **电脑端（Mac）** 接收端 | `PocketPad-<版本>-Mac电脑端.dmg`（推荐）<br>`PocketPad-<版本>-Mac电脑端.zip` | Mac 菜单栏 App「口袋触控板」（通用二进制，Apple 芯片 + Intel），ad-hoc 签名，拖进「应用程序」即可；dmg 与 zip 内容完全一样，二选一 |
-| 📱 **手机端（iPhone）** 发送端 | `PocketPad-<版本>-iPhone手机端-未签名.ipa` | iPhone 无签名包，需要用自己的 Apple ID 重签后安装（Sideloadly / AltStore / SideStore / Xcode 均可） |
+| 💻 **电脑端（Mac）** 接收端 | `PocketPad-<版本>-Mac-Computer.dmg`（推荐）<br>`PocketPad-<版本>-Mac-Computer.zip` | Mac 菜单栏 App「口袋触控板」（通用二进制，Apple 芯片 + Intel），ad-hoc 签名，拖进「应用程序」即可；dmg 与 zip 内容完全一样，二选一 |
+| 📱 **手机端（iPhone）** 发送端 | `PocketPad-<版本>-iPhone-Phone-unsigned.ipa` | iPhone 无签名包，需要用自己的 Apple ID 重签后安装（Sideloadly / AltStore / SideStore / Xcode 均可） |
 
 **电脑端（Mac）安装**：打开 dmg（或解压 zip），把「口袋触控板」拖进「应用程序」。首次打开若被 Gatekeeper 拦（ad-hoc 签名）→ 右键「打开」或在 系统设置 > 隐私与安全性 里点「仍要打开」。启动后菜单栏出现「口袋触控板」，首次需要在 隐私与安全性 > 辅助功能 里勾选「口袋触控板」（菜单里有直达按钮）。**注意**：ad-hoc 签名的 App 每次重新下载/替换后，系统可能要求重新勾选辅助功能。
 
 **手机端（iPhone）安装**（无签名 ipa 重签，任选其一）：
 - Xcode：直接用 `Sender/PocketPad.xcodeproj`，把 Team 选成你的 Apple ID 后 ⌘R 安装（最省事，不需要 ipa）；
-- Sideloadly / AltStore / SideStore：把 `PocketPad-<版本>-iPhone手机端-未签名.ipa` 拖进去，用你的 Apple ID 签名安装（免费账号 7 天需重签一次）。
+- Sideloadly / AltStore / SideStore：把 `PocketPad-<版本>-iPhone-Phone-unsigned.ipa` 拖进去，用你的 Apple ID 签名安装（免费账号 7 天需重签一次）。
 - 装好后 iPhone 桌面图标名字是「口袋触控板」。
 
 **从源码构建**：
 
 ```bash
-# 电脑端 Mac App（输出到 dist/PocketPad-<版本>-Mac电脑端.zip 和 .dmg）
+# 电脑端 Mac App（输出到 dist/PocketPad-<版本>-Mac-Computer.zip 和 .dmg）
 UNIVERSAL=1 VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_macos.sh
 
-# 手机端 iPhone 无签名 ipa（输出到 dist/PocketPad-<版本>-iPhone手机端-未签名.ipa）
+# 手机端 iPhone 无签名 ipa（输出到 dist/PocketPad-<版本>-iPhone-Phone-unsigned.ipa）
 VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_ios.sh
 ```
 
@@ -74,8 +74,8 @@ VERSION=1.0.3 BUILD_NUMBER=1 ./scripts/package_ios.sh
 `.github/workflows/release.yml`：
 
 - 触发：推送到 `main`、Pull Request、手动 `workflow_dispatch`，以及推送 `v*` 标签。
-- `macos` job（Mac 电脑端 App）：`swift build -c release --arch arm64 --arch x86_64` → 生成图标 → 组装 `口袋触控板.app`（`LSUIElement`，菜单栏常驻，无 Dock 图标）→ ad-hoc 签名 → 输出 `PocketPad-<版本>-Mac电脑端.zip` 与 `.dmg` → 冒烟测试（解压、验签、`lipo` 检查通用架构、`--dry-run` 启动确认监听）。
-- `ios` job（iPhone 手机端 App）：`xcodebuild archive`（无签名）→ 打包 `Payload/` 成 `PocketPad-<版本>-iPhone手机端-未签名.ipa`，并校验 ipa 内含可执行文件、`Assets.car` 和中文显示名。
+- `macos` job（Mac 电脑端 App）：`swift build -c release --arch arm64 --arch x86_64` → 生成图标 → 组装 `口袋触控板.app`（`LSUIElement`，菜单栏常驻，无 Dock 图标）→ ad-hoc 签名 → 输出 `PocketPad-<版本>-Mac-Computer.zip` 与 `.dmg` → 冒烟测试（解压、验签、`lipo` 检查通用架构、`--dry-run` 启动确认监听）。
+- `ios` job（iPhone 手机端 App）：`xcodebuild archive`（无签名）→ 打包 `Payload/` 成 `PocketPad-<版本>-iPhone-Phone-unsigned.ipa`，并校验 ipa 内含可执行文件、`Assets.car` 和中文显示名。
 - `release` job（仅 `v*` 标签）：汇总两个 job 的产物，用 `gh release create` 创建 Release 并上传 zip / dmg / ipa；Release 标题为「口袋触控板 PocketPad vX.Y.Z」，说明正文顶部有「电脑端 / 手机端分别下载哪个文件」的对照表；重复推送同一标签时改为覆盖上传并更新说明。
 - 非标签构建的版本号是 `0.0.0-dev.<短 SHA>`，产物只在 Actions 的 Artifacts 里，不会发 Release。
 
