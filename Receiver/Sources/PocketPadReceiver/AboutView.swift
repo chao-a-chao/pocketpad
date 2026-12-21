@@ -476,7 +476,7 @@ struct AboutView: View {
                 }
                 .padding(.top, 4)
 
-                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · MIT License")
+                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
                     .font(.caption2)
                     .foregroundColor(.secondary.opacity(0.7))
                     .padding(.top, 6)

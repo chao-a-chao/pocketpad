@@ -260,3 +260,15 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 2. 把延迟（App 顶部 RTT）、跟踪速度、长按时间这几个数告诉我，再调默认值。
 3. 如果手感可以接受：加 `coalescedTouches`、压感估计、通知中心手势（换一条不依赖菜单栏点击的实现路径）。
 4. 如果 WiFi 延迟是瓶颈：换 USB 有线通道（usbmuxd / PeerTalk）或做 BLE HID 版本（iPhone 直接伪装蓝牙鼠标，Mac 不用装任何东西，但只能做相对位移 + 按键 + 滚轮）。
+
+---
+
+## 许可协议
+
+本项目采用 [PolyForm Noncommercial License 1.0.0](./LICENSE)（源代码可见，非 OSI 开源协议）：
+
+- **允许**：个人学习、研究、测试、娱乐等非商业用途，可修改并按相同条款分发（须保留 [LICENSE](./LICENSE) 与版权声明）。
+- **禁止**：任何商业用途。
+- **商业授权**：商业使用须事先取得作者书面授权，请通过 [GitHub Issues](https://github.com/chao2949717794-arch/pocketpad/issues) 联系作者。
+
+第三方代码：`Receiver/Sources/PocketPadReceiver/DockSwipe.swift` 参考了 [jurplel/InstantSpaceSwitcher](https://github.com/jurplel/InstantSpaceSwitcher)（MIT 协议），该部分继续适用 MIT 协议，详见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。

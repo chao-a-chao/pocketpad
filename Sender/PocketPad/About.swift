@@ -500,7 +500,7 @@ struct AboutView: View {
                 }
                 .padding(.top, 6)
 
-                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · MIT License")
+                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.3))
                     .padding(.top, 8)
