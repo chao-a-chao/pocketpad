@@ -9,6 +9,9 @@ enum AppInfo {
     static let tagline = "把 iPhone 变成 Mac 触控板"
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     static let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+    static var versionText: String {
+        build.isEmpty ? "版本 \(version)" : "版本 \(version)（\(build)）"
+    }
     static let author = "chao-a-chao"
     static let repo = "chao-a-chao/pocketpad"
     static let repoURL = URL(string: "https://github.com/chao-a-chao/pocketpad")!
@@ -416,7 +419,7 @@ struct AboutView: View {
                         .padding(.bottom, 2)
                     Text(AppInfo.displayName)
                         .font(.title2.weight(.semibold))
-                    Text("版本 \(AppInfo.version)")
+                    Text(AppInfo.versionText)
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .monospacedDigit()
@@ -509,7 +512,7 @@ struct AboutView: View {
                     openURL(AppInfo.issuesURL)
                 }
             } footer: {
-                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
+                Text("© \(String(Calendar.current.component(.year, from: Date()))) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }

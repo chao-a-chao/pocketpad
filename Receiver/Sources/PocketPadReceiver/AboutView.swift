@@ -9,6 +9,9 @@ enum AppInfo {
     static let tagline = "把 iPhone 变成 Mac 触控板"
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     static let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+    static var versionText: String {
+        build.isEmpty ? "版本 \(version)" : "版本 \(version)（\(build)）"
+    }
     static let author = "chao-a-chao"
     static let repo = "chao-a-chao/pocketpad"
     static let repoURL = URL(string: "https://github.com/chao-a-chao/pocketpad")!
@@ -165,7 +168,34 @@ final class UpdateChecker: ObservableObject {
     }
 }
 
-// MARK: - Shared components
+// MARK: - Design tokens (Apple HIG)
+
+private enum AboutStyle {
+    static let cardRadius: CGFloat = 12
+    static let cardFill = Color(nsColor: .controlBackgroundColor)
+    static let cardStroke = Color(nsColor: .separatorColor).opacity(0.45)
+    static let pageBackground = Color(nsColor: .windowBackgroundColor)
+    static let rowDivider = Color(nsColor: .separatorColor).opacity(0.55)
+}
+
+/// Inset grouped card, like a section in macOS System Settings / iOS insetGrouped list.
+struct AboutCard<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content()
+        }
+        .background(
+            RoundedRectangle(cornerRadius: AboutStyle.cardRadius, style: .continuous)
+                .fill(AboutStyle.cardFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AboutStyle.cardRadius, style: .continuous)
+                .strokeBorder(AboutStyle.cardStroke, lineWidth: 0.5)
+        )
+    }
+}
 
 struct AppIconBadge: View {
     var size: CGFloat = 72
@@ -192,46 +222,63 @@ struct AppIconBadge: View {
     }
 }
 
-/// Settings-style row: colored rounded-square SF Symbol + title + subtitle + chevron.
+/// Settings-style row: colored rounded-square SF Symbol + title + value + chevron.
 struct SettingsRow: View {
     let icon: String
     let tint: Color
     let title: String
     let subtitle: String
+    let showsDivider: Bool
     let action: () -> Void
 
     @State private var hovering = false
 
+    init(icon: String, tint: Color, title: String, subtitle: String, showsDivider: Bool = true, action: @escaping () -> Void) {
+        self.icon = icon
+        self.tint = tint
+        self.title = title
+        self.subtitle = subtitle
+        self.showsDivider = showsDivider
+        self.action = action
+    }
+
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 24, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint))
-                Text(title)
-                    .font(.body)
-                Spacer(minLength: 8)
-                Text(subtitle)
-                    .font(.callout)
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+        VStack(spacing: 0) {
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 24, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint))
+                    Text(title)
+                        .font(.body)
+                        .foregroundColor(.primary)
+                    Spacer(minLength: 8)
+                    Text(subtitle)
+                        .font(.callout)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(hovering ? Color.primary.opacity(0.045) : Color.clear)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 2)
-            .padding(.horizontal, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(hovering ? Color.primary.opacity(0.05) : Color.clear)
-            )
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+
+            if showsDivider {
+                Rectangle()
+                    .fill(AboutStyle.rowDivider)
+                    .frame(height: 0.5)
+                    .padding(.leading, 46)
+            }
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
     }
 }
 
@@ -272,16 +319,7 @@ struct SponsorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("赞助支持")
-                    .font(.headline)
-                Spacer()
-                Button("完成") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-
+            sheetHeader("赞助支持", dismiss: dismiss)
             Divider()
 
             ScrollView {
@@ -301,8 +339,12 @@ struct SponsorView: View {
                         .padding(24)
                         .frame(maxWidth: .infinity)
                         .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color(nsColor: .controlBackgroundColor))
+                            RoundedRectangle(cornerRadius: AboutStyle.cardRadius, style: .continuous)
+                                .fill(AboutStyle.cardFill)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: AboutStyle.cardRadius, style: .continuous)
+                                .strokeBorder(AboutStyle.cardStroke, lineWidth: 0.5)
                         )
                     } else {
                         ForEach(items) { item in
@@ -343,7 +385,7 @@ struct SponsorView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AboutStyle.pageBackground)
     }
 }
 
@@ -356,7 +398,7 @@ struct ChangelogView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("更新记录")
                     .font(.headline)
                 Spacer()
@@ -386,51 +428,71 @@ struct ChangelogView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(20)
             } else {
-                Form {
-                    ForEach(updater.releases) { release in
-                        Section {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(release.notesText)
-                                    .font(.callout)
-                                    .foregroundColor(.secondary)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Button("查看发布页") { openURL(release.htmlURL) }
-                                    .buttonStyle(.link)
-                                    .font(.callout)
-                            }
-                            .padding(.vertical, 2)
-                        } header: {
-                            HStack {
-                                Text(release.tagName)
-                                if release.version == AppInfo.version {
-                                    Text("当前版本")
-                                        .font(.caption2)
-                                        .foregroundColor(.accentColor)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(updater.releases) { release in
+                            AboutCard {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 6) {
+                                        Text(release.tagName)
+                                            .font(.callout.weight(.semibold))
+                                        if release.version == AppInfo.version {
+                                            Text("当前版本")
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundColor(.accentColor)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Capsule().fill(Color.accentColor.opacity(0.14)))
+                                        }
+                                        Spacer()
+                                        Text(release.dateText)
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Text(release.notesText)
+                                        .font(.footnote)
+                                        .foregroundColor(.secondary)
+                                        .textSelection(.enabled)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Button("查看发布页") { openURL(release.htmlURL) }
+                                        .buttonStyle(.link)
+                                        .font(.footnote)
                                 }
-                                Spacer()
-                                Text(release.dateText)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }
+                    .padding(16)
                 }
-                .formStyle(.grouped)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AboutStyle.pageBackground)
         .task {
             if updater.releases.isEmpty { await updater.loadReleases() }
         }
     }
 }
 
+private func sheetHeader(_ title: String, dismiss: DismissAction) -> some View {
+    HStack {
+        Text(title)
+            .font(.headline)
+        Spacer()
+        Button("完成") { dismiss() }
+            .keyboardShortcut(.defaultAction)
+    }
+    .padding(.horizontal, 20)
+    .padding(.vertical, 14)
+}
+
 // MARK: - About view
 
 struct AboutView: View {
     var autoCheck: Bool = false
+    /// Off-screen rendering (ImageRenderer) cannot rasterize a ScrollView, so tests can turn it off.
+    var scrollable: Bool = true
 
     @StateObject private var updater = UpdateChecker()
     @State private var showChangelog = false
@@ -438,131 +500,150 @@ struct AboutView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Form {
-            Section {
-                VStack(spacing: 8) {
-                    AppIconBadge(size: 72)
-                        .padding(.bottom, 2)
-                    Text(AppInfo.displayName)
-                        .font(.title2.weight(.semibold))
-                    Text("版本 \(AppInfo.version)（\(AppInfo.build)）")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                        .monospacedDigit()
-                    Text(AppInfo.tagline)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    HStack(spacing: 8) {
-                        Button {
-                            Task { await updater.check() }
-                        } label: {
-                            HStack(spacing: 5) {
-                                if updater.isChecking {
-                                    ProgressView().controlSize(.small)
-                                } else {
-                                    Image(systemName: "arrow.triangle.2.circlepath")
-                                }
-                                Text("检查更新")
-                            }
-                            .frame(minWidth: 86)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(updater.isChecking)
-
-                        Button {
-                            showChangelog = true
-                            Task { await updater.loadReleases() }
-                        } label: {
-                            Label("更新记录", systemImage: "doc.text")
-                                .frame(minWidth: 86)
-                        }
-                        .buttonStyle(.bordered)
-                    }
-                    .controlSize(.regular)
-                    .padding(.top, 6)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-            }
-
-            if let text = updater.statusText {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            Image(systemName: statusIcon)
-                                .foregroundColor(statusTint)
-                            Text(text)
-                                .font(.callout)
-                                .foregroundColor(.secondary)
-                            Spacer()
-                        }
-                        if let release = updater.update {
-                            Text(release.notesText)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .lineLimit(8)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            HStack(spacing: 8) {
-                                Button("下载更新 v\(release.version)") {
-                                    openURL(release.preferredDownloadURL)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                Button("查看发布页") {
-                                    openURL(release.htmlURL)
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                            .controlSize(.small)
-                        } else if updater.statusIsError {
-                            Button("打开 Releases 页面") {
-                                openURL(AppInfo.releasesPageURL)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-            }
-
-            Section {
-                SettingsRow(icon: "person.fill", tint: .blue, title: "作者", subtitle: AppInfo.author) {
-                    openURL(AppInfo.authorURL)
-                }
-                SettingsRow(icon: "chevron.left.forwardslash.chevron.right", tint: .indigo, title: "开源仓库", subtitle: "pocketpad") {
-                    openURL(AppInfo.repoURL)
-                }
-                SettingsRow(icon: "heart.fill", tint: .pink, title: "赞助支持", subtitle: "支持项目持续开发") {
-                    showSponsor = true
-                }
-                SettingsRow(icon: "bubble.left.and.bubble.right.fill", tint: .green, title: "意见反馈", subtitle: "报告问题或提交建议") {
-                    openURL(AppInfo.issuesURL)
-                }
-            }
-
-            Section {
-                Text("© \(Calendar.current.component(.year, from: Date())) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 2)
+        Group {
+            if scrollable {
+                ScrollView { content }
+            } else {
+                content
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 440, height: 620)
+        .frame(width: 400, height: 600)
+        .background(AboutStyle.pageBackground)
         .sheet(isPresented: $showChangelog) {
             ChangelogView(updater: updater)
-                .frame(width: 440, height: 540)
+                .frame(width: 420, height: 520)
         }
         .sheet(isPresented: $showSponsor) {
             SponsorView()
-                .frame(width: 360, height: 460)
+                .frame(width: 360, height: 470)
         }
         .task {
             if autoCheck { await updater.check() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .aboutCheckUpdate)) { _ in
             Task { await updater.check() }
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 14) {
+            header
+            if let text = updater.statusText {
+                statusCard(text)
+            }
+            linksCard
+            Text("© \(String(Calendar.current.component(.year, from: Date()))) \(AppInfo.author) · PolyForm Noncommercial 1.0.0")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .padding(.top, 2)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var header: some View {
+        VStack(spacing: 6) {
+            AppIconBadge(size: 72)
+                .padding(.bottom, 6)
+            Text(AppInfo.displayName)
+                .font(.title2.weight(.semibold))
+            Text(AppInfo.versionText)
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .monospacedDigit()
+            Text(AppInfo.tagline)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .padding(.top, 2)
+            HStack(spacing: 8) {
+                Button {
+                    Task { await updater.check() }
+                } label: {
+                    HStack(spacing: 5) {
+                        if updater.isChecking {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        Text("检查更新")
+                    }
+                    .frame(minWidth: 86)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(updater.isChecking)
+
+                Button {
+                    showChangelog = true
+                    Task { await updater.loadReleases() }
+                } label: {
+                    Label("更新记录", systemImage: "doc.text")
+                        .frame(minWidth: 86)
+                }
+                .buttonStyle(.bordered)
+            }
+            .controlSize(.regular)
+            .padding(.top, 10)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func statusCard(_ text: String) -> some View {
+        AboutCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: statusIcon)
+                        .foregroundColor(statusTint)
+                    Text(text)
+                        .font(.callout)
+                        .foregroundColor(.primary)
+                    Spacer()
+                }
+                if let release = updater.update {
+                    Text(release.notesText)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) {
+                        Button("下载更新 v\(release.version)") {
+                            openURL(release.preferredDownloadURL)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button("查看发布页") {
+                            openURL(release.htmlURL)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .controlSize(.small)
+                } else if updater.statusIsError {
+                    Button("打开 Releases 页面") {
+                        openURL(AppInfo.releasesPageURL)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var linksCard: some View {
+        AboutCard {
+            SettingsRow(icon: "person.fill", tint: .blue, title: "作者", subtitle: AppInfo.author) {
+                openURL(AppInfo.authorURL)
+            }
+            SettingsRow(icon: "chevron.left.forwardslash.chevron.right", tint: .indigo, title: "开源仓库", subtitle: "pocketpad") {
+                openURL(AppInfo.repoURL)
+            }
+            SettingsRow(icon: "heart.fill", tint: .pink, title: "赞助支持", subtitle: "支持项目持续开发") {
+                showSponsor = true
+            }
+            SettingsRow(icon: "bubble.left.and.bubble.right.fill", tint: .green, title: "意见反馈", subtitle: "报告问题或提交建议", showsDivider: false) {
+                openURL(AppInfo.issuesURL)
+            }
         }
     }
 
@@ -587,7 +668,7 @@ final class AboutWindowController {
     func show(autoCheck: Bool) {
         if window == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 440, height: 620),
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 600),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered,
                 defer: false

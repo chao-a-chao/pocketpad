@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var port: UInt16 = 49200
@@ -89,6 +90,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if args.contains("--show-about") {
             aboutController.show(autoCheck: true)
+        }
+
+        // Dev helper: render the About window off-screen to a PNG (no window, no focus steal).
+        if let index = args.firstIndex(of: "--render-about"), index + 1 < args.count {
+            let path = args[index + 1]
+            Task { @MainActor in
+                let renderer = ImageRenderer(content: AboutView(autoCheck: false, scrollable: false).frame(width: 400, height: 600))
+                renderer.scale = 2
+                if let image = renderer.nsImage,
+                   let tiff = image.tiffRepresentation,
+                   let rep = NSBitmapImageRep(data: tiff),
+                   let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: path))
+                    print("[render] wrote \(path)")
+                } else {
+                    print("[render] failed")
+                }
+                exit(0)
+            }
+            return
         }
 
         // Quiet background check so the menu can show "发现新版本" without opening the About window.
