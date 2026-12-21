@@ -51,7 +51,7 @@
 
 ## 下载安装（GitHub Releases）
 
-仓库地址：<https://github.com/chao2949717794-arch/pocketpad>，在 **Releases** 页面下载（打 `v*` 标签后由 GitHub Actions 自动构建上传）。
+仓库地址：<https://github.com/chao-a-chao/pocketpad>，在 **Releases** 页面下载（打 `v*` 标签后由 GitHub Actions 自动构建上传）。
 
 **先看清楚装哪一端：电脑装 `Mac-Computer` 版，手机装 `iPhone-Phone` 版，两端都要装。**（GitHub Release 附件名不支持中文，所以文件名用英文标明装在哪一端）
 
@@ -215,8 +215,8 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 两端都内置了「关于」页：
 
 - **入口**：Mac 菜单栏 →「关于 口袋触控板…」/「检查更新…」；iPhone → 设置（右上角齿轮）→「关于」→「关于 口袋触控板」。
-- **内容**：应用图标、中文名、版本号胶囊、「检查更新」「更新记录」按钮，以及四张卡片——作者（`chao2949717794-arch`）、开源仓库（`pocketpad`）、赞助支持（打赏作者）、意见反馈（GitHub Issues）。
-- **内部更新**：请求 GitHub API `repos/chao2949717794-arch/pocketpad/releases/latest`，把 `tag_name` 与当前 `CFBundleShortVersionString` 按数字段比较。有新版会显示更新说明和下载按钮（Mac 直接下载 `Mac-Computer.dmg`，iPhone 跳到发布页）；已是最新会提示「已是最新版本」；网络失败给出错误提示和「打开 Releases 页面」。Mac 端启动 3 秒后还会静默检查一次，有新版直接在菜单里提示。
+- **内容**：应用图标、中文名、版本号胶囊、「检查更新」「更新记录」按钮，以及四张卡片——作者（`chao-a-chao`）、开源仓库（`pocketpad`）、赞助支持（打赏作者）、意见反馈（GitHub Issues）。
+- **内部更新**：请求 GitHub API `repos/chao-a-chao/pocketpad/releases/latest`，把 `tag_name` 与当前 `CFBundleShortVersionString` 按数字段比较。有新版会显示更新说明和下载按钮（Mac 直接下载 `Mac-Computer.dmg`，iPhone 跳到发布页）；已是最新会提示「已是最新版本」；网络失败给出错误提示和「打开 Releases 页面」。Mac 端启动 3 秒后还会静默检查一次，有新版直接在菜单里提示。
 - **更新记录**：拉取最近 15 个 Release，显示版本号、日期、更新说明、发布页链接，并标出当前版本。
 - **界面风格**：关于页、赞助页、更新记录页均采用 Apple 原生控件与设计规范——iPhone 用 `List(.insetGrouped)`、SF Symbols、系统语义色；Mac 用 `Form(.grouped)` 与标准按钮，自动跟随系统深浅色。
 - **打赏作者**：已内置作者的微信支付收款码（v1.0.5 起）：
@@ -280,6 +280,6 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 
 - **允许**：个人学习、研究、测试、娱乐等非商业用途，可修改并按相同条款分发（须保留 [LICENSE](./LICENSE) 与版权声明）。
 - **禁止**：任何商业用途。
-- **商业授权**：商业使用须事先取得作者书面授权，请通过 [GitHub Issues](https://github.com/chao2949717794-arch/pocketpad/issues) 联系作者。
+- **商业授权**：商业使用须事先取得作者书面授权，请通过 [GitHub Issues](https://github.com/chao-a-chao/pocketpad/issues) 联系作者。
 
 第三方代码：`Receiver/Sources/PocketPadReceiver/DockSwipe.swift` 参考了 [jurplel/InstantSpaceSwitcher](https://github.com/jurplel/InstantSpaceSwitcher)（MIT 协议），该部分继续适用 MIT 协议，详见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。

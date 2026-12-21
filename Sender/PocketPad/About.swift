@@ -9,14 +9,14 @@ enum AppInfo {
     static let tagline = "把 iPhone 变成 Mac 触控板"
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     static let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-    static let author = "chao2949717794-arch"
-    static let repo = "chao2949717794-arch/pocketpad"
-    static let repoURL = URL(string: "https://github.com/chao2949717794-arch/pocketpad")!
-    static let releasesPageURL = URL(string: "https://github.com/chao2949717794-arch/pocketpad/releases")!
-    static let issuesURL = URL(string: "https://github.com/chao2949717794-arch/pocketpad/issues")!
-    static let authorURL = URL(string: "https://github.com/chao2949717794-arch")!
-    static let latestReleaseAPI = URL(string: "https://api.github.com/repos/chao2949717794-arch/pocketpad/releases/latest")!
-    static let releasesAPI = URL(string: "https://api.github.com/repos/chao2949717794-arch/pocketpad/releases?per_page=15")!
+    static let author = "chao-a-chao"
+    static let repo = "chao-a-chao/pocketpad"
+    static let repoURL = URL(string: "https://github.com/chao-a-chao/pocketpad")!
+    static let releasesPageURL = URL(string: "https://github.com/chao-a-chao/pocketpad/releases")!
+    static let issuesURL = URL(string: "https://github.com/chao-a-chao/pocketpad/issues")!
+    static let authorURL = URL(string: "https://github.com/chao-a-chao")!
+    static let latestReleaseAPI = URL(string: "https://api.github.com/repos/chao-a-chao/pocketpad/releases/latest")!
+    static let releasesAPI = URL(string: "https://api.github.com/repos/chao-a-chao/pocketpad/releases?per_page=15")!
 }
 
 // MARK: - GitHub release model
