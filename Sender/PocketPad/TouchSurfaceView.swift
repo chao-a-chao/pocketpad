@@ -46,6 +46,19 @@ final class TouchSurfaceView: UIView {
     private static let twoFingerTapSlop: CGFloat = 16
     private static let doubleTapInterval: TimeInterval = 0.45
     private static let rightClickDelay: TimeInterval = 0.26
+    // Two-finger discrimination: zoom / rotate only lock in after a deliberate amount
+    // of change, and never once the gesture is clearly a scroll. Without this, tiny
+    // finger-distance jitter during a normal two-finger scroll produced magnify events
+    // that Chrome turned into page zoom.
+    private static let zoomEnterThreshold: Double = 0.16   // |ln(distance / startDistance)|
+    private static let rotateEnterThreshold: Double = 0.25 // radians
+    private static let rotateMaxMove: CGFloat = 40         // centroid travel allowed for rotate
+
+    private enum TwoLock {
+        case none
+        case zoom
+        case rotate
+    }
 
     private var active: [ObjectIdentifier: TouchState] = [:]
     private var mode: Mode = .idle
@@ -64,6 +77,10 @@ final class TouchSurfaceView: UIView {
     private var twoMoved: CGFloat = 0
     private var twoLastDistance: CGFloat = 0
     private var twoLastAngle: CGFloat = 0
+    private var twoStartDistance: CGFloat = 0
+    private var twoScaleAccum: Double = 0
+    private var twoAngleAccum: Double = 0
+    private var twoLock: TwoLock = .none
     private var twoZoomStarted = false
     private var twoRotateStarted = false
     private var twoScrollStarted = false
@@ -162,10 +179,15 @@ final class TouchSurfaceView: UIView {
         if let geometry = twoFingerGeometry() {
             twoLastDistance = geometry.distance
             twoLastAngle = geometry.angle
+            twoStartDistance = geometry.distance
         } else {
             twoLastDistance = 0
             twoLastAngle = 0
+            twoStartDistance = 0
         }
+        twoScaleAccum = 0
+        twoAngleAccum = 0
+        twoLock = .none
         twoZoomStarted = false
         twoRotateStarted = false
         twoFired = false
@@ -220,39 +242,65 @@ final class TouchSurfaceView: UIView {
         }
         if twoFired { return }
 
-        // 2. Pinch / spread -> zoom.
-        var suppressScroll = false
-        if settings?.zoomEnabled ?? true, twoLastDistance > 20, geometry.distance > 20 {
-            let ratio = geometry.distance / twoLastDistance
-            if abs(ratio - 1) > 0.0025 {
-                let delta = Float(log(Double(ratio)))
-                let phase: UInt8 = twoZoomStarted ? 2 : 1
-                client?.sendGesture(8, fingers: 2, value: delta, phase: phase)
-                twoZoomStarted = true
-                twoTransformed = true
-                suppressScroll = true
-            }
-        }
+        // 2. Decide once per gesture whether this is zoom, rotate or plain scroll.
+        //    Zoom / rotate must accumulate a deliberate change first; a normal
+        //    two-finger scroll only jitters the finger distance a few percent, which
+        //    must never produce magnify events (Chrome zooms the page on any of them).
+        let ratio = (twoLastDistance > 20 && geometry.distance > 20) ? geometry.distance / twoLastDistance : 1
+        let zoomStep = ratio > 0 ? log(Double(ratio)) : 0
+        var angleStep = Double(geometry.angle - twoLastAngle)
+        while angleStep > .pi { angleStep -= 2 * .pi }
+        while angleStep < -.pi { angleStep += 2 * .pi }
         twoLastDistance = geometry.distance
-
-        // 3. Rotate.
-        if settings?.rotateEnabled ?? true {
-            var delta = geometry.angle - twoLastAngle
-            while delta > .pi { delta -= 2 * .pi }
-            while delta < -.pi { delta += 2 * .pi }
-            if abs(delta) > 0.004 {
-                let phase: UInt8 = twoRotateStarted ? 2 : 1
-                client?.sendGesture(9, fingers: 2, value: Float(delta), phase: phase)
-                twoRotateStarted = true
-                twoTransformed = true
-                suppressScroll = true
-            }
-        }
         twoLastAngle = geometry.angle
 
-        // 4. Scroll, suppressed while pinching / rotating so the centroid jitter
-        //    of a symmetric gesture does not leak into scroll.
-        if !suppressScroll, dx != 0 || dy != 0 {
+        var justLocked = false
+        if twoLock == .none {
+            twoScaleAccum += zoomStep
+            twoAngleAccum += angleStep
+
+            let zoomWanted = settings?.zoomEnabled ?? true
+            let rotateWanted = settings?.rotateEnabled ?? true
+            let spreadPixels = abs(twoScaleAccum) * Double(twoStartDistance)
+            let arcPixels = abs(twoAngleAccum) * Double(twoStartDistance)
+
+            if zoomWanted, abs(twoScaleAccum) >= Self.zoomEnterThreshold, spreadPixels >= 16,
+               spreadPixels > Double(twoMoved) * 1.2 {
+                // Relative finger spread dominates centroid travel, so an asymmetric
+                // scroll (one finger leading) cannot pass as a pinch.
+                twoLock = .zoom
+                twoZoomStarted = true
+                twoTransformed = true
+                justLocked = true
+                client?.sendGesture(8, fingers: 2, value: Float(twoScaleAccum), phase: 1)
+                haptics?.playClick(intensity: 0.3)
+            } else if rotateWanted, abs(twoAngleAccum) >= Self.rotateEnterThreshold, arcPixels >= 24,
+                      twoMoved <= Self.rotateMaxMove {
+                twoLock = .rotate
+                twoRotateStarted = true
+                twoTransformed = true
+                justLocked = true
+                client?.sendGesture(9, fingers: 2, value: Float(twoAngleAccum), phase: 1)
+                haptics?.playClick(intensity: 0.3)
+            }
+        }
+
+        // 3. Continue the locked continuous gesture, or scroll.
+        if twoLock == .zoom {
+            if !justLocked, zoomStep != 0 {
+                client?.sendGesture(8, fingers: 2, value: Float(zoomStep), phase: 2)
+            }
+            return
+        }
+        if twoLock == .rotate {
+            if !justLocked, abs(angleStep) > 0.0005 {
+                client?.sendGesture(9, fingers: 2, value: Float(angleStep), phase: 2)
+            }
+            return
+        }
+
+        // 4. Scroll.
+        if dx != 0 || dy != 0 {
             client?.sendScroll(dx: Float(dx), dy: Float(dy), phase: 2)
         }
     }
