@@ -41,7 +41,7 @@
 
 ## 下载安装（GitHub Releases）
 
-在仓库的 **Releases** 页面下载（打 `v*` 标签后由 GitHub Actions 自动构建上传）：
+仓库地址：<https://github.com/chao2949717794-arch/pocketpad>，在 **Releases** 页面下载（打 `v*` 标签后由 GitHub Actions 自动构建上传）：
 
 | 产物 | 说明 |
 |---|---|
