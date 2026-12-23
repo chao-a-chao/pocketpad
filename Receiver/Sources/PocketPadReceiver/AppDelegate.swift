@@ -70,8 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Ad-hoc signed builds get a new code signature on every update, and macOS may
-        // drop the Accessibility grant after an in-app update. Prompt once per build so
-        // the user immediately sees why the pointer stopped moving and can re-enable it.
+        // drop the Accessibility grant after an in-app update. Bring the Accessibility
+        // pane to the front once per build so the user immediately sees why the pointer
+        // stopped moving and can switch 口袋触控板 back on.
         if !trusted && !dryRun {
             promptForAccessibilityIfNeeded()
         }
@@ -308,8 +309,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let defaults = UserDefaults.standard
         guard defaults.string(forKey: key) != build else { return }
         defaults.set(build, forKey: key)
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        // A menu-bar-only (LSUIElement) app is not active at launch, and the system
+        // accessibility alert only appears for the active app, so open the pane directly.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self = self else { return }
+            self.refreshTrust()
+            if !self.trusted {
+                NSApp.activate(ignoringOtherApps: true)
+                self.openAccessibilitySettings()
+            }
+        }
     }
 
     // MARK: - Incoming packets
