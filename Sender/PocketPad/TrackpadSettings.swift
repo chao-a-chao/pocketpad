@@ -93,9 +93,9 @@ final class TrackpadSettings: ObservableObject {
         didSet { defaults.set(spaceSwipeFingers, forKey: "tp.spaceSwipe") }
     }
 
-    /// 0 off, 3 or 4 fingers swiping left / right -> previous / next tab (Ctrl-Tab / Ctrl-Shift-Tab).
-    @Published var tabSwipeFingers: Int {
-        didSet { defaults.set(tabSwipeFingers, forKey: "tp.tabSwipe") }
+    /// 0 off, 3 or 4 fingers swiping left / right -> next / previous recently used app (Cmd-Tab / Cmd-Shift-Tab).
+    @Published var appSwipeFingers: Int {
+        didSet { defaults.set(appSwipeFingers, forKey: "tp.appSwipe") }
     }
 
     /// Four-finger pinch.
@@ -142,9 +142,17 @@ final class TrackpadSettings: ObservableObject {
         missionControlFingers = defaults.object(forKey: "tp.missionControl") as? Int ?? 3
         appExposeFingers = defaults.object(forKey: "tp.appExpose") as? Int ?? 3
         let storedSpaceSwipe = defaults.object(forKey: "tp.spaceSwipe") as? Int ?? 3
-        if defaults.object(forKey: "tp.tabSwipe") == nil {
-            // One-time migration: before tab swiping existed, four-finger horizontal
-            // swipes were bound to switching desktops. Now four fingers switch tabs
+        if let storedAppSwipe = defaults.object(forKey: "tp.appSwipe") as? Int {
+            spaceSwipeFingers = storedSpaceSwipe
+            appSwipeFingers = storedAppSwipe
+        } else if let legacyTabSwipe = defaults.object(forKey: "tp.tabSwipe") as? Int {
+            // v1.0.10 / v1.0.11 stored the horizontal swipe binding under tp.tabSwipe.
+            spaceSwipeFingers = storedSpaceSwipe
+            appSwipeFingers = legacyTabSwipe
+            defaults.set(legacyTabSwipe, forKey: "tp.appSwipe")
+        } else {
+            // One-time migration: before app swiping existed, four-finger horizontal
+            // swipes were bound to switching desktops. Now four fingers switch apps
             // and three fingers keep switching desktops.
             if storedSpaceSwipe == 4 {
                 spaceSwipeFingers = 3
@@ -152,11 +160,8 @@ final class TrackpadSettings: ObservableObject {
             } else {
                 spaceSwipeFingers = storedSpaceSwipe
             }
-            tabSwipeFingers = 4
-            defaults.set(4, forKey: "tp.tabSwipe")
-        } else {
-            spaceSwipeFingers = storedSpaceSwipe
-            tabSwipeFingers = defaults.object(forKey: "tp.tabSwipe") as? Int ?? 4
+            appSwipeFingers = 4
+            defaults.set(4, forKey: "tp.appSwipe")
         }
         launchpadEnabled = defaults.object(forKey: "tp.launchpad") as? Bool ?? true
         showDesktopEnabled = defaults.object(forKey: "tp.showDesktop") as? Bool ?? true

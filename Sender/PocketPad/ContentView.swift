@@ -285,7 +285,7 @@ struct SettingsSheet: View {
                         Text("三指左右轻扫").tag(3)
                         Text("四指左右轻扫").tag(4)
                     }
-                    Picker("切换标签页", selection: $settings.tabSwipeFingers) {
+                    Picker("切换应用", selection: $settings.appSwipeFingers) {
                         Text("关闭").tag(0)
                         Text("三指左右轻扫").tag(3)
                         Text("四指左右轻扫").tag(4)
@@ -296,7 +296,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("更多手势")
                 } footer: {
-                    Text("默认：三指上滑调度中心、下滑应用窗口、左右轻扫切换桌面；四指左右轻扫切换标签页（Ctrl+Tab / Ctrl+Shift+Tab），捏合启动台、张开显示桌面。同一手指数量同时设置了切换桌面与切换标签页时，优先切换标签页。")
+                    Text("默认：三指上滑调度中心、下滑应用窗口、左右轻扫切换桌面；四指左右轻扫切换最近使用的应用（等同 ⌘Tab / ⌘⇧Tab，左滑下一个、右滑上一个），捏合启动台、张开显示桌面。同一手指数量同时设置了切换桌面与切换应用时，优先切换应用。")
                 }
 
                 Section {

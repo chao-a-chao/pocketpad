@@ -196,8 +196,8 @@ final class EventSynthesizer {
     ///   11 page forward          (Cmd-])
     ///   12 reserved
     ///   13 smart zoom            (Cmd-= / Cmd-0 toggle)
-    ///   14 previous tab          (Ctrl-Shift-Tab)
-    ///   15 next tab              (Ctrl-Tab)
+    ///   14 previous app          (Cmd-Shift-Tab, reverse of Alt-Tab / app switcher)
+    ///   15 next app              (Cmd-Tab, the macOS Alt-Tab app switcher)
     func gesture(_ code: Float, value: Float = 0, phase: UInt8 = 0) {
         guard enabled else { return }
         switch Int(code.rounded()) {
@@ -226,9 +226,9 @@ final class EventSynthesizer {
         case 13:
             smartZoom()
         case 14:
-            postKey(48, flags: [.maskControl, .maskShift]) // Ctrl-Shift-Tab
+            postKey(48, flags: [.maskCommand, .maskShift]) // Cmd-Shift-Tab
         case 15:
-            postKey(48, flags: .maskControl) // Ctrl-Tab
+            postKey(48, flags: .maskCommand) // Cmd-Tab
         default:
             break
         }
