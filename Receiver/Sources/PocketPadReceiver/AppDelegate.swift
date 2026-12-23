@@ -59,6 +59,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print("[hint] Accessibility permission is not granted yet. Events will be dropped until you grant it (status panel -> 辅助功能未授权).")
         }
 
+        // Dev helper: write the Accessibility trust state of a LaunchServices-launched
+        // instance to a file and exit, e.g.
+        //   open -na "/Applications/口袋触控板.app" --args --dump-trust /tmp/trust.txt
+        if let index = args.firstIndex(of: "--dump-trust"), index + 1 < args.count {
+            let path = args[index + 1]
+            let text = "trusted=\(trusted) version=\(AppInfo.version) bundle=\(Bundle.main.bundlePath)\n"
+            try? text.write(toFile: path, atomically: true, encoding: .utf8)
+            exit(0)
+        }
+
+        // Ad-hoc signed builds get a new code signature on every update, and macOS may
+        // drop the Accessibility grant after an in-app update. Prompt once per build so
+        // the user immediately sees why the pointer stopped moving and can re-enable it.
+        if !trusted && !dryRun {
+            promptForAccessibilityIfNeeded()
+        }
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.title = "口袋触控板"
         statusItem.button?.target = self
@@ -283,6 +300,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshTrust() {
         trusted = AXIsProcessTrusted()
         synth.enabled = dryRun || trusted
+    }
+
+    private func promptForAccessibilityIfNeeded() {
+        let build = AppInfo.build.isEmpty ? AppInfo.version : "\(AppInfo.version)(\(AppInfo.build))"
+        let key = "lastAccessibilityPromptBuild"
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: key) != build else { return }
+        defaults.set(build, forKey: key)
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
     }
 
     // MARK: - Incoming packets
