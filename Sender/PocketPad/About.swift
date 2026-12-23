@@ -95,6 +95,29 @@ enum UpdateError: LocalizedError {
     }
 }
 
+/// Turns raw URLSession errors (mostly network / TLS failures on the phone's Wi-Fi) into
+/// short Chinese hints instead of "TLS错误导致安全连接失败。" with no clue what to do.
+func friendlyUpdateError(_ error: Error) -> String {
+    let ns = error as NSError
+    guard ns.domain == NSURLErrorDomain else { return ns.localizedDescription }
+    switch ns.code {
+    case NSURLErrorSecureConnectionFailed,
+         NSURLErrorServerCertificateUntrusted,
+         NSURLErrorServerCertificateHasBadDate,
+         NSURLErrorServerCertificateNotYetValid,
+         NSURLErrorServerCertificateHasUnknownRoot:
+        return "无法与 GitHub 建立安全连接（连接被中断）。请检查手机网络、代理或 VPN 后重试。"
+    case NSURLErrorTimedOut:
+        return "连接 GitHub 超时。请检查手机网络、代理或 VPN 后重试。"
+    case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
+        return "手机网络不可用，请检查 Wi‑Fi 或蜂窝网络后重试。"
+    case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost:
+        return "无法连接到 GitHub。请检查手机网络、DNS 或代理后重试。"
+    default:
+        return ns.localizedDescription
+    }
+}
+
 // MARK: - Update checker
 
 @MainActor
@@ -134,6 +157,7 @@ final class UpdateChecker: ObservableObject {
         defer { isChecking = false }
         do {
             let release = try await Self.fetch(AppInfo.latestReleaseAPI, as: ReleaseInfo.self)
+            print("[update] latest=\(release.tagName) current=\(AppInfo.version)")
             if isVersionNewer(release.version, than: AppInfo.version) {
                 update = release
                 statusText = "发现新版本 v\(release.version)"
@@ -142,7 +166,9 @@ final class UpdateChecker: ObservableObject {
             }
         } catch {
             statusIsError = true
-            statusText = "检查更新失败：\(error.localizedDescription)"
+            statusText = "检查更新失败：\(friendlyUpdateError(error))"
+            let ns = error as NSError
+            print("[update] check failed: domain=\(ns.domain) code=\(ns.code) desc=\(ns.localizedDescription) underlying=\(String(describing: ns.userInfo[NSUnderlyingErrorKey]))")
         }
     }
 
@@ -154,7 +180,9 @@ final class UpdateChecker: ObservableObject {
         do {
             releases = try await Self.fetch(AppInfo.releasesAPI, as: [ReleaseInfo].self)
         } catch {
-            releasesError = error.localizedDescription
+            releasesError = friendlyUpdateError(error)
+            let ns = error as NSError
+            print("[update] loadReleases failed: domain=\(ns.domain) code=\(ns.code) desc=\(ns.localizedDescription)")
         }
     }
 }
@@ -233,7 +261,7 @@ final class UpdateDownloader: ObservableObject {
             phase = .done(destination)
         } catch {
             try? FileManager.default.removeItem(at: destination)
-            phase = .failed("下载失败：\(error.localizedDescription)")
+            phase = .failed("下载失败：\(friendlyUpdateError(error))")
         }
     }
 }
@@ -564,11 +592,23 @@ struct AboutView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             updateControls(for: release)
                         } else if updater.statusIsError {
-                            Button("打开 Releases 页面") {
-                                openURL(AppInfo.releasesPageURL)
+                            HStack(spacing: 8) {
+                                Button {
+                                    downloader.reset()
+                                    Task { await updater.check() }
+                                } label: {
+                                    Label("重试", systemImage: "arrow.clockwise")
+                                }
+                                .font(.footnote.weight(.medium))
+                                .buttonStyle(.borderedProminent)
+                                .disabled(updater.isChecking)
+
+                                Button("打开 Releases 页面") {
+                                    openURL(AppInfo.releasesPageURL)
+                                }
+                                .font(.footnote.weight(.medium))
+                                .buttonStyle(.bordered)
                             }
-                            .font(.footnote.weight(.medium))
-                            .buttonStyle(.bordered)
                         }
                     }
                     .padding(.vertical, 2)

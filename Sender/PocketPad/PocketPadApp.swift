@@ -21,6 +21,40 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         AppDelegate.orientationLock
     }
+
+    /// Dev helper: `xcrun devicectl device process launch --console -- <bundle id> --check-update`
+    /// runs the GitHub update check on launch and prints the detailed result / error to stdout.
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("--check-update") {
+            Task { @MainActor in
+                let checker = UpdateChecker()
+                await checker.check()
+                print("[update] result=\(checker.statusText ?? "-") isError=\(checker.statusIsError)")
+            }
+        }
+        if args.contains("--net-probe") {
+            Task {
+                let probes = [
+                    "https://api.github.com/repos/chao-a-chao/pocketpad/releases/latest",
+                    "https://github.com/chao-a-chao/pocketpad/releases/latest",
+                    "https://github.com/chao-a-chao/pocketpad/releases.atom",
+                    "https://www.apple.com",
+                ]
+                for probe in probes {
+                    do {
+                        let (_, response) = try await URLSession.shared.data(from: URL(string: probe)!)
+                        let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                        print("[probe] \(probe) -> HTTP \(code)")
+                    } catch {
+                        let ns = error as NSError
+                        print("[probe] \(probe) -> \(ns.domain) \(ns.code) \(ns.localizedDescription)")
+                    }
+                }
+            }
+        }
+        return true
+    }
 }
 
 /// Applies the 屏幕方向 setting (0 自动旋转 / 1 竖屏 / 2 横屏操作模式) to the running scene.

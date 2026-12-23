@@ -271,6 +271,7 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - 应用内自动更新（v1.0.8）：Mac 端关于页点「立即更新」即可在应用内下载、校验并替换安装后自动重启（已用 1.0.6 → 1.0.7 实测通过）；iPhone 端应用内下载 ipa 后交给 AltStore / SideStore 或分享面板安装。
 - 磨砂玻璃界面（v1.0.9）：Mac 菜单栏下拉改为 `NSPopover` + `NSVisualEffectView`（`.popover` / `behindWindow`）的磨砂玻璃状态面板，开关、灵敏度展开、悬停高亮均为原生观感；关于窗口改为透明标题栏 + `.underWindowBackground` 磨砂材质 + 半透明圆角卡片。
 - 四指切换标签页（v1.0.10）：四指左滑 / 右滑发送新协议手势 15 / 14（Mac 端合成为 `⌃Tab` / `⌃⇧Tab`），默认绑定四指；「更多手势」新增「切换标签页」选项（关闭 / 三指 / 四指），可自由改绑；旧数据里「切换桌面 = 四指」会自动迁移为三指切桌面 + 四指切标签页。
+- 检查更新错误提示（v1.0.11）：iPhone 端把 `NSURLErrorDomain -1200`（TLS 握手被中断）/ `-1001`（超时）等网络错误翻译成中文原因与排查提示，失败卡片新增「重试」按钮；新增 `--check-update`、`--net-probe` 启动参数便于在真机 `devicectl --console` 下排查网络（手机所在 Wi‑Fi 若无法访问 GitHub，检查更新会失败，属网络问题而非 App 故障）。
 - 水平滚动方向如果和你的预期相反，告诉我，把 `EventSynthesizer.postScroll` 里 `wheel2` 的符号翻一下即可。
 
 ## 下一步路线
