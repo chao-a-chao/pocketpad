@@ -196,6 +196,8 @@ final class EventSynthesizer {
     ///   11 page forward          (Cmd-])
     ///   12 reserved
     ///   13 smart zoom            (Cmd-= / Cmd-0 toggle)
+    ///   14 previous tab          (Ctrl-Shift-Tab)
+    ///   15 next tab              (Ctrl-Tab)
     func gesture(_ code: Float, value: Float = 0, phase: UInt8 = 0) {
         guard enabled else { return }
         switch Int(code.rounded()) {
@@ -223,6 +225,10 @@ final class EventSynthesizer {
             postKey(30, flags: .maskCommand) // Cmd-]
         case 13:
             smartZoom()
+        case 14:
+            postKey(48, flags: [.maskControl, .maskShift]) // Ctrl-Shift-Tab
+        case 15:
+            postKey(48, flags: .maskControl) // Ctrl-Tab
         default:
             break
         }

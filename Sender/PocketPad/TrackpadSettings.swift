@@ -88,9 +88,14 @@ final class TrackpadSettings: ObservableObject {
         didSet { defaults.set(appExposeFingers, forKey: "tp.appExpose") }
     }
 
-    /// 0 off, 3 or 4 fingers swiping left / right.
+    /// 0 off, 3 or 4 fingers swiping left / right -> previous / next desktop.
     @Published var spaceSwipeFingers: Int {
         didSet { defaults.set(spaceSwipeFingers, forKey: "tp.spaceSwipe") }
+    }
+
+    /// 0 off, 3 or 4 fingers swiping left / right -> previous / next tab (Ctrl-Tab / Ctrl-Shift-Tab).
+    @Published var tabSwipeFingers: Int {
+        didSet { defaults.set(tabSwipeFingers, forKey: "tp.tabSwipe") }
     }
 
     /// Four-finger pinch.
@@ -136,7 +141,23 @@ final class TrackpadSettings: ObservableObject {
         pageSwipeEnabled = defaults.object(forKey: "tp.pageSwipeEnabled") as? Bool ?? true
         missionControlFingers = defaults.object(forKey: "tp.missionControl") as? Int ?? 3
         appExposeFingers = defaults.object(forKey: "tp.appExpose") as? Int ?? 3
-        spaceSwipeFingers = defaults.object(forKey: "tp.spaceSwipe") as? Int ?? 3
+        let storedSpaceSwipe = defaults.object(forKey: "tp.spaceSwipe") as? Int ?? 3
+        if defaults.object(forKey: "tp.tabSwipe") == nil {
+            // One-time migration: before tab swiping existed, four-finger horizontal
+            // swipes were bound to switching desktops. Now four fingers switch tabs
+            // and three fingers keep switching desktops.
+            if storedSpaceSwipe == 4 {
+                spaceSwipeFingers = 3
+                defaults.set(3, forKey: "tp.spaceSwipe")
+            } else {
+                spaceSwipeFingers = storedSpaceSwipe
+            }
+            tabSwipeFingers = 4
+            defaults.set(4, forKey: "tp.tabSwipe")
+        } else {
+            spaceSwipeFingers = storedSpaceSwipe
+            tabSwipeFingers = defaults.object(forKey: "tp.tabSwipe") as? Int ?? 4
+        }
         launchpadEnabled = defaults.object(forKey: "tp.launchpad") as? Bool ?? true
         showDesktopEnabled = defaults.object(forKey: "tp.showDesktop") as? Bool ?? true
         lookUpEnabled = defaults.object(forKey: "tp.lookUp") as? Bool ?? true

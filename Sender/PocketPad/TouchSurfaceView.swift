@@ -11,7 +11,8 @@ import UIKit
 ///   two finger horizontal flick          -> page back / forward (codes 10 / 11)
 ///   two finger tap                       -> right click (when 辅助点按 = 双指轻点)
 ///   two finger double tap                -> smart zoom (code 13)
-///   three / four finger swipe            -> Mission Control / App Exposé / switch space (1-4)
+///   three / four finger swipe            -> Mission Control / App Exposé (1-2) / switch space (3-4)
+///   three / four finger horizontal swipe -> switch tab (14-15) when 切换标签页 is set to that finger count
 ///   four finger pinch / spread           -> Launchpad (6) / Show Desktop (5)
 ///   three finger tap                     -> Look Up (7)
 ///
@@ -390,7 +391,12 @@ final class TouchSurfaceView: UIView {
             let s = settings
             var code: Int?
             if abs(dx) > abs(dy) {
-                if s?.spaceSwipeFingers == count { code = dx < 0 ? 3 : 4 }
+                if s?.tabSwipeFingers == count {
+                    // Swipe left -> next tab, swipe right -> previous tab (mirrors page back/forward).
+                    code = dx < 0 ? 15 : 14
+                } else if s?.spaceSwipeFingers == count {
+                    code = dx < 0 ? 3 : 4
+                }
             } else if dy < 0 {
                 if s?.missionControlFingers == count { code = 1 }
             } else {

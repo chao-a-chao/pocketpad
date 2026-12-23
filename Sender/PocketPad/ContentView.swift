@@ -285,13 +285,18 @@ struct SettingsSheet: View {
                         Text("三指左右轻扫").tag(3)
                         Text("四指左右轻扫").tag(4)
                     }
+                    Picker("切换标签页", selection: $settings.tabSwipeFingers) {
+                        Text("关闭").tag(0)
+                        Text("三指左右轻扫").tag(3)
+                        Text("四指左右轻扫").tag(4)
+                    }
                     Toggle("启动台（四指捏合）", isOn: $settings.launchpadEnabled)
                     Toggle("显示桌面（四指张开）", isOn: $settings.showDesktopEnabled)
                     Toggle("查词（三指轻点）", isOn: $settings.lookUpEnabled)
                 } header: {
                     Text("更多手势")
                 } footer: {
-                    Text("默认与 MacBook 触控板一致：调度中心 / 应用窗口 / 切换桌面用三指，启动台与显示桌面用四指。")
+                    Text("默认：三指上滑调度中心、下滑应用窗口、左右轻扫切换桌面；四指左右轻扫切换标签页（Ctrl+Tab / Ctrl+Shift+Tab），捏合启动台、张开显示桌面。同一手指数量同时设置了切换桌面与切换标签页时，优先切换标签页。")
                 }
 
                 Section {
