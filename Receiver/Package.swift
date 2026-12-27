@@ -8,6 +8,11 @@ let package = Package(
         .executableTarget(
             name: "PocketPadReceiver",
             path: "Sources/PocketPadReceiver"
+        ),
+        .testTarget(
+            name: "PocketPadReceiverTests",
+            dependencies: ["PocketPadReceiver"],
+            path: "Tests/PocketPadReceiverTests"
         )
     ]
 )

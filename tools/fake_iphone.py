@@ -16,7 +16,9 @@ import time
 
 MAGIC = b"PPAD"
 VERSION = 1
-T_POINTER, T_BUTTON, T_SCROLL, T_PING, T_PONG, T_GESTURE, T_CONFIG = 1, 2, 3, 4, 5, 6, 7
+T_POINTER, T_BUTTON, T_SCROLL, T_PING, T_PONG, T_GESTURE, T_CONFIG, T_AUTH, T_AUTH_ACK, T_STATE = (
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+)
 
 GESTURES = {
     1: "Mission Control",
@@ -50,16 +52,34 @@ class Sender:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.settimeout(1.0)
         self.seq = 0
+        self.buttons = 0
 
     def send(self, ptype, **kwargs):
         self.seq += 1
         self.sock.sendto(build(ptype, seq=self.seq, **kwargs), self.addr)
 
+    def pair(self, code, timeout=2.0):
+        """Send the pairing code shown on the Mac and wait for the authAck."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.sock.sendto(build(T_AUTH, a=float(code), seq=self.seq + 1), self.addr)
+            self.seq += 1
+            try:
+                data, _ = self.sock.recvfrom(1024)
+            except socket.timeout:
+                continue
+            if len(data) >= 32 and data[:4] == MAGIC and data[5] == T_AUTH_ACK:
+                accepted = struct.unpack_from("<f", data, 20)[0]
+                return accepted != 0.0
+        return None
+
     def pointer(self, dx, dy, fingers=1):
-        self.send(T_POINTER, a=dx, b=dy, fingers=fingers)
+        self.send(T_POINTER, a=dx, b=dy, fingers=fingers, buttons=self.buttons)
 
     def button(self, button_id, down):
-        self.send(T_BUTTON, a=float(button_id), b=1.0 if down else 0.0)
+        bit = 1 << button_id
+        self.buttons = (self.buttons | bit) if down else (self.buttons & ~bit & 0xFF)
+        self.send(T_BUTTON, a=float(button_id), b=1.0 if down else 0.0, buttons=self.buttons)
 
     def click(self, button_id=0, hold=0.03):
         self.button(button_id, True)
@@ -196,9 +216,20 @@ def main():
                         choices=["demo", "ping", "stress", "click", "scroll", "move", "gesture", "transform", "config"])
     parser.add_argument("--seconds", type=float, default=5.0)
     parser.add_argument("--rate", type=float, default=120.0)
+    parser.add_argument("--code", type=int, default=None,
+                        help="6-digit pairing code shown in the Mac status panel")
     args = parser.parse_args()
 
     s = Sender(args.host, args.port)
+    if args.code is not None:
+        result = s.pair(args.code)
+        if result is None:
+            print("pairing: no reply from receiver")
+            return 1
+        if not result:
+            print("pairing: wrong code")
+            return 1
+        print("pairing: ok")
     if args.scenario == "demo":
         scenario_demo(s)
     elif args.scenario == "ping":
