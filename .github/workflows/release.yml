@@ -8,18 +8,32 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   macos:
     name: Mac 电脑端 App（.app / .dmg / .zip）
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check shared protocol stays in sync
+        run: |
+          diff <(sed -n '/^enum PacketType/,$p' Sender/PocketPad/Packet.swift) \
+               <(sed -n '/^enum PacketType/,$p' Receiver/Sources/PocketPadReceiver/Packet.swift)
+
+      - uses: actions/cache@v4
+        with:
+          path: Receiver/.build
+          key: ${{ runner.os }}-spm-${{ hashFiles('Receiver/Package.swift') }}
+
+      - name: Unit tests (receiver)
+        run: cd Receiver && swift test
 
       - name: Resolve version
         id: ver
@@ -67,6 +81,7 @@ jobs:
   ios:
     name: iPhone 手机端 App（无签名 .ipa）
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -108,6 +123,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [macos, ios]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -137,7 +155,7 @@ jobs:
           ### 使用顺序
 
           1. Mac 上启动「口袋触控板」→ 菜单栏出现「口袋触控板」图标。
-          2. iPhone 上打开「口袋触控板」（桌面图标名字就是「口袋触控板」）→ 点「自动搜索局域网里的 Mac」→ 选中列表里的「口袋触控板」→ 连接。
+          2. iPhone 上打开「口袋触控板」（桌面图标名字就是「口袋触控板」）→ 点「自动搜索局域网里的 Mac」→ 选中列表里的「口袋触控板」→ 输入 Mac 面板上显示的 6 位配对码（只需输入一次，之后自动验证并重连）。
           3. 顶部显示「已连接 · RTT xx ms」后，整块手机屏幕就是触控板。
 
           > 想横屏操作：手机端点右上角齿轮 →「屏幕」→「屏幕方向」→「横屏（操作模式）」。
