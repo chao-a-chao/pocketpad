@@ -22,6 +22,7 @@ final class TrackpadSettings: ObservableObject {
     }
 
     private let defaults = UserDefaults.standard
+    private var isApplyingRemote = false
 
     // MARK: - 光标与点按
 
@@ -48,7 +49,7 @@ final class TrackpadSettings: ObservableObject {
     @Published var naturalScroll: Bool {
         didSet {
             defaults.set(naturalScroll, forKey: "tp.naturalScroll")
-            if oldValue != naturalScroll { onConfigChange?(1, naturalScroll) }
+            if oldValue != naturalScroll && !isApplyingRemote { onConfigChange?(1, naturalScroll) }
         }
     }
 
@@ -56,7 +57,18 @@ final class TrackpadSettings: ObservableObject {
     @Published var momentum: Bool {
         didSet {
             defaults.set(momentum, forKey: "tp.momentum")
-            if oldValue != momentum { onConfigChange?(2, momentum) }
+            if oldValue != momentum && !isApplyingRemote { onConfigChange?(2, momentum) }
+        }
+    }
+
+    /// Applies a setting pushed by the Mac (type 10 "state" packet) without echoing it back.
+    func applyRemote(key: Int, value: Bool) {
+        isApplyingRemote = true
+        defer { isApplyingRemote = false }
+        switch key {
+        case 1: if naturalScroll != value { naturalScroll = value }
+        case 2: if momentum != value { momentum = value }
+        default: break
         }
     }
 

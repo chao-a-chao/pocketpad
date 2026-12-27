@@ -116,7 +116,7 @@ struct ContentView: View {
         switch model.state {
         case .ready:
             return .green
-        case .connecting:
+        case .connecting, .pairing:
             return .orange
         case .failed:
             return .red
@@ -131,6 +131,8 @@ struct ContentView: View {
             return "未连接"
         case .connecting:
             return "连接中…"
+        case .pairing:
+            return "等待配对"
         case .ready:
             if let rtt = model.rttMs {
                 return String(format: "已连接 · RTT %.0f ms", rtt)
@@ -144,6 +146,71 @@ struct ContentView: View {
     // MARK: - Connect card
 
     private var connectCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if case let .pairing(message) = model.state {
+                pairingSection(message: message)
+            } else {
+                connectForm
+            }
+        }
+        .padding(20)
+        .background(Color(white: 0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 24)
+        .frame(maxWidth: 520)
+    }
+
+    @ViewBuilder
+    private func pairingSection(message: String?) -> some View {
+        Text("输入配对码")
+            .font(.headline)
+            .foregroundColor(.white)
+        Text("在 Mac 菜单栏打开「口袋触控板」面板，查看 6 位配对码。只需输入一次，之后会自动验证连接。")
+            .font(.footnote)
+            .foregroundColor(.white.opacity(0.6))
+            .fixedSize(horizontal: false, vertical: true)
+
+        HStack(spacing: 8) {
+            TextField("6 位配对码", text: $model.pairingCodeInput)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(Color.white.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .onChange(of: model.pairingCodeInput) { newValue in
+                    let digits = String(newValue.filter(\.isNumber).prefix(6))
+                    if digits != newValue { model.pairingCodeInput = digits }
+                }
+            Button("配对") {
+                model.submitPairingCode()
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(height: 44)
+            .disabled(model.pairingCodeInput.count != 6)
+        }
+
+        if let message {
+            Text(message)
+                .font(.caption)
+                .foregroundColor(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        HStack(spacing: 16) {
+            Button("重试") {
+                model.retryPairing()
+            }
+            Button("返回重新连接") {
+                model.disconnect()
+            }
+        }
+        .font(.footnote)
+        .foregroundColor(.white.opacity(0.75))
+    }
+
+    private var connectForm: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("连接 Mac 端")
                 .font(.headline)
@@ -217,11 +284,6 @@ struct ContentView: View {
                     .foregroundColor(.orange)
             }
         }
-        .padding(20)
-        .background(Color(white: 0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal, 24)
-        .frame(maxWidth: 520)
     }
 }
 
@@ -266,7 +328,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("滚动与缩放")
                 } footer: {
-                    Text("自然滚动与滚动惯性会同步到 Mac 端；智能缩放用 ⌘+ / ⌘0 近似，旋转按约 28° 一步执行 ⌘R / ⌘L。")
+                    Text("自然滚动与滚动惯性以 Mac 端为准，连接后会自动同步 Mac 的当前设置；智能缩放用 ⌘+ / ⌘0 近似，旋转按约 28° 一步执行 ⌘R / ⌘L。")
                 }
 
                 Section {
@@ -280,12 +342,29 @@ struct SettingsSheet: View {
                         Text("三指下滑").tag(3)
                         Text("四指下滑").tag(4)
                     }
-                    Picker("切换桌面", selection: $settings.spaceSwipeFingers) {
+                    Picker("切换桌面", selection: Binding(
+                        get: { settings.spaceSwipeFingers },
+                        set: { newValue in
+                            // The same finger count cannot drive both desktops and apps.
+                            if newValue != 0, settings.appSwipeFingers == newValue {
+                                settings.appSwipeFingers = 0
+                            }
+                            settings.spaceSwipeFingers = newValue
+                        }
+                    )) {
                         Text("关闭").tag(0)
                         Text("三指左右轻扫").tag(3)
                         Text("四指左右轻扫").tag(4)
                     }
-                    Picker("切换应用", selection: $settings.appSwipeFingers) {
+                    Picker("切换应用", selection: Binding(
+                        get: { settings.appSwipeFingers },
+                        set: { newValue in
+                            if newValue != 0, settings.spaceSwipeFingers == newValue {
+                                settings.spaceSwipeFingers = 0
+                            }
+                            settings.appSwipeFingers = newValue
+                        }
+                    )) {
                         Text("关闭").tag(0)
                         Text("三指左右轻扫").tag(3)
                         Text("四指左右轻扫").tag(4)
@@ -296,7 +375,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("更多手势")
                 } footer: {
-                    Text("默认：三指上滑调度中心、下滑应用窗口、左右轻扫切换桌面；四指左右轻扫切换最近使用的应用（等同 ⌘Tab / ⌘⇧Tab，左滑下一个、右滑上一个），捏合启动台、张开显示桌面。同一手指数量同时设置了切换桌面与切换应用时，优先切换应用。")
+                    Text("默认：三指上滑调度中心、下滑应用窗口、左右轻扫切换桌面；四指左右轻扫切换最近使用的应用（等同 ⌘Tab / ⌘⇧Tab，左滑下一个、右滑上一个），捏合启动台、张开显示桌面。同一手指数只能绑定其中一项，选另一项时会自动关闭冲突项。")
                 }
 
                 Section {

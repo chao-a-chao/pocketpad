@@ -70,6 +70,8 @@ final class TouchSurfaceView: UIView {
     private var pointerTotal: CGFloat = 0
     private var pointerStart: TimeInterval = 0
     private var holdWork: DispatchWorkItem?
+    private var dragKeepaliveTimer: Timer?
+    private var backgroundObserver: NSObjectProtocol?
 
     // Two fingers
     private var twoStart: CGPoint = .zero
@@ -104,10 +106,24 @@ final class TouchSurfaceView: UIView {
         backgroundColor = .clear
         isOpaque = false
         isMultipleTouchEnabled = true
+        // Leaving the app mid-gesture (lock screen, Control Center, app switch) must
+        // not leave a button held or a gesture stream open on the Mac.
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.interruptGesture()
+        }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        if let observer = backgroundObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        dragKeepaliveTimer?.invalidate()
     }
 
     // MARK: - Geometry helpers
@@ -145,7 +161,8 @@ final class TouchSurfaceView: UIView {
     /// Distance and angle between the two active fingers (valid when active.count == 2).
     private func twoFingerGeometry() -> (distance: CGFloat, angle: CGFloat)? {
         guard active.count == 2 else { return nil }
-        let points = active.values.map { $0.location }
+        // Sort by identity so the angle sign stays stable across events.
+        let points = active.sorted { $0.key.hashValue < $1.key.hashValue }.map { $0.value.location }
         let dx = points[1].x - points[0].x
         let dy = points[1].y - points[0].y
         return ((dx * dx + dy * dy).squareRoot(), atan2(dy, dx))
@@ -164,9 +181,47 @@ final class TouchSurfaceView: UIView {
             self.mode = .drag
             self.client?.sendButton(button: 0, down: true)
             self.haptics?.playClick(intensity: 1.0)
+            self.startDragKeepalive()
         }
         holdWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.holdDelay, execute: work)
+    }
+
+    /// While a drag is held still the finger does not emit touchesMoved, so send a
+    /// tiny keepalive pointer packet that carries the held-button mask; this keeps
+    /// the Mac receiver's stuck-input timeout from releasing the drag.
+    private func startDragKeepalive() {
+        stopDragKeepalive()
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            guard let self = self, self.mode == .drag, !self.active.isEmpty else { return }
+            self.client?.sendPointer(dx: 0, dy: 0)
+        }
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        dragKeepaliveTimer = timer
+    }
+
+    private func stopDragKeepalive() {
+        dragKeepaliveTimer?.invalidate()
+        dragKeepaliveTimer = nil
+    }
+
+    /// Ends any in-flight gesture and releases buttons without waiting for touchesEnded.
+    private func interruptGesture() {
+        cancelHold()
+        twoTapWork?.cancel()
+        twoTapWork = nil
+        stopDragKeepalive()
+        switch mode {
+        case .drag:
+            client?.sendButton(button: 0, down: false)
+        case .two:
+            endTwoStreams()
+        default:
+            break
+        }
+        active.removeAll()
+        mode = .idle
     }
 
     // MARK: - Two finger lifecycle
@@ -460,9 +515,11 @@ final class TouchSurfaceView: UIView {
             }
         case .drag:
             if active.count >= 3 {
+                stopDragKeepalive()
                 client?.sendButton(button: 0, down: false)
                 beginMulti(at: time)
             } else if active.count == 2 {
+                stopDragKeepalive()
                 client?.sendButton(button: 0, down: false)
                 beginTwo(at: time)
             }
@@ -531,6 +588,7 @@ final class TouchSurfaceView: UIView {
             mode = .idle
         case .drag:
             guard active.isEmpty else { return }
+            stopDragKeepalive()
             client?.sendButton(button: 0, down: false)
             mode = .idle
         case .two:
@@ -568,18 +626,6 @@ final class TouchSurfaceView: UIView {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        cancelHold()
-        twoTapWork?.cancel()
-        twoTapWork = nil
-        switch mode {
-        case .drag:
-            client?.sendButton(button: 0, down: false)
-        case .two:
-            endTwoStreams()
-        default:
-            break
-        }
-        active.removeAll()
-        mode = .idle
+        interruptGesture()
     }
 }
