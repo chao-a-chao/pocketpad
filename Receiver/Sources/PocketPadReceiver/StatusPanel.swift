@@ -34,6 +34,7 @@ final class StatusPanelModel: ObservableObject {
     @Published var dryRun = false
     @Published var lanAddress = "未知"
     @Published var port: UInt16 = 49200
+    @Published var pairingCode: Int = 0
     @Published var sensitivity: Double = 2.4
     @Published var naturalScroll = true
     @Published var momentum = true
@@ -245,7 +246,7 @@ struct StatusPanelView: View {
     // MARK: Info
 
     private var infoSection: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 9) {
                 Image(systemName: "wifi")
                     .font(.system(size: 12))
@@ -255,10 +256,23 @@ struct StatusPanelView: View {
                     .font(.system(size: 12))
                     .monospacedDigit()
             }
-            Text("iPhone 端填写上面的地址即可连接")
+            HStack(spacing: 9) {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                    .frame(width: 18)
+                Text("配对码")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+                Text(String(format: "%06d", model.pairingCode))
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            Text("iPhone 首次连接时输入上面的地址与配对码，之后会自动验证")
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
                 .padding(.leading, 27)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)

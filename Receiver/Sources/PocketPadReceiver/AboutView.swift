@@ -32,10 +32,13 @@ struct ReleaseInfo: Identifiable, Decodable {
     struct Asset: Decodable {
         let name: String
         let browserDownloadURL: URL
+        /// "sha256:<hex>" provided by the GitHub releases API for uploaded assets.
+        let digest: String?
 
         enum CodingKeys: String, CodingKey {
             case name
             case browserDownloadURL = "browser_download_url"
+            case digest
         }
     }
 
@@ -79,8 +82,12 @@ struct ReleaseInfo: Identifiable, Decodable {
     }
 
     /// Zip archive used by the in-app updater (ditto-extractable, keeps the ad-hoc signature).
+    var updateArchive: Asset? {
+        assets?.first(where: { $0.name.contains("Mac-Computer.zip") })
+    }
+
     var updateArchiveURL: URL? {
-        assets?.first(where: { $0.name.contains("Mac-Computer.zip") })?.browserDownloadURL
+        updateArchive?.browserDownloadURL
     }
 }
 
@@ -95,6 +102,28 @@ func isVersionNewer(_ candidate: String, than current: String) -> Bool {
         if x != y { return x > y }
     }
     return false
+}
+
+/// Turns raw URLSession errors into short Chinese hints instead of a cryptic NSError string.
+func friendlyUpdateError(_ error: Error) -> String {
+    let ns = error as NSError
+    guard ns.domain == NSURLErrorDomain else { return ns.localizedDescription }
+    switch ns.code {
+    case NSURLErrorSecureConnectionFailed,
+         NSURLErrorServerCertificateUntrusted,
+         NSURLErrorServerCertificateHasBadDate,
+         NSURLErrorServerCertificateNotYetValid,
+         NSURLErrorServerCertificateHasUnknownRoot:
+        return "无法与 GitHub 建立安全连接（连接被中断）。请检查网络、代理或 VPN 后重试。"
+    case NSURLErrorTimedOut:
+        return "连接 GitHub 超时。请检查网络、代理或 VPN 后重试。"
+    case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
+        return "网络不可用，请检查 Wi‑Fi 后重试。"
+    case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost:
+        return "无法连接到 GitHub。请检查网络、DNS 或代理后重试。"
+    default:
+        return ns.localizedDescription
+    }
 }
 
 enum UpdateError: LocalizedError {
@@ -156,7 +185,7 @@ final class UpdateChecker: ObservableObject {
             }
         } catch {
             statusIsError = true
-            statusText = "检查更新失败：\(error.localizedDescription)"
+            statusText = "检查更新失败：\(friendlyUpdateError(error))"
         }
     }
 
@@ -168,7 +197,7 @@ final class UpdateChecker: ObservableObject {
         do {
             releases = try await Self.fetch(AppInfo.releasesAPI, as: [ReleaseInfo].self)
         } catch {
-            releasesError = error.localizedDescription
+            releasesError = friendlyUpdateError(error)
         }
     }
 }
@@ -684,6 +713,14 @@ struct AboutView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .monospacedDigit()
+            }
+
+        case .verifying:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("正在校验更新包…")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
         case .extracting:

@@ -31,23 +31,26 @@ enum DockSwipe {
         CGEventField(rawValue: raw)!
     }
 
-    /// Sends Began -> Changed -> Ended dock swipe events. Returns false if the
-    /// private event data could not be built, so the caller can fall back to keys.
-    static func post(_ direction: Direction) -> Bool {
-        guard let functions = functions else { return false }
+    /// Sends Began -> Changed -> Ended dock swipe events on `queue` without blocking it,
+    /// so touch packets keep flowing while the switch animates. Returns false if the
+    /// private event APIs are unavailable, so the caller can fall back to keys.
+    static func post(_ direction: Direction, on queue: DispatchQueue) -> Bool {
+        guard functions != nil else { return false }
         // Empirically on macOS 27: a negative sign moves to the next (right) space,
         // a positive sign moves to the previous (left) space.
         let sign: Double = direction == .next ? -1.0 : 1.0
-        for phase in [1, 2, 4] {
-            guard let event = makeEvent(phase: phase, sign: sign) else { return false }
-            guard let augmented = augment(event, createData: functions.createData, createFromData: functions.createFromData) else {
-                return false
+        for (index, phase) in [1, 2, 4].enumerated() {
+            queue.asyncAfter(deadline: .now() + Double(index) * 0.015) {
+                guard let functions = functions,
+                      let event = makeEvent(phase: phase, sign: sign),
+                      let augmented = augment(event, createData: functions.createData, createFromData: functions.createFromData) else {
+                    return
+                }
+                let companion = CGEvent(source: nil)
+                companion?.setIntegerValueField(field(55), value: 29) // kCGSEventGesture
+                augmented.post(tap: .cgSessionEventTap)
+                companion?.post(tap: .cgSessionEventTap)
             }
-            let companion = CGEvent(source: nil)
-            companion?.setIntegerValueField(field(55), value: 29) // kCGSEventGesture
-            augmented.post(tap: .cgSessionEventTap)
-            companion?.post(tap: .cgSessionEventTap)
-            usleep(15000)
         }
         return true
     }

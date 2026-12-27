@@ -6,17 +6,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var port: UInt16 = 49200
 
     private var statusItem: NSStatusItem!
-    private let synth = EventSynthesizer()
+    /// Serial queue shared by UDP input handling and event synthesis, kept off the main thread.
+    private let synthQueue = DispatchQueue(label: "pocketpad.synth", qos: .userInteractive)
+    private lazy var synth = EventSynthesizer(workQueue: synthQueue)
     private var server: UDPServer!
     private var dryRun = false
     private var verbose = false
 
     private var trusted = false
+    private var pairingCode = 0
+    private let statsLock = NSLock()
     private var packetsSinceTick = 0
     private var packetsPerSecond = 0
     private var lastPacketAt: Date?
     private var lastRemote = "-"
     private var statsTimer: Timer?
+    /// Set once a sender sends a non-zero button mask; keeps older senders (which
+    /// leave the byte at 0) from having their clicks cancelled by reconciliation.
+    private var senderSupportsButtons = false
 
     private let aboutController = AboutWindowController()
     private let panelModel = StatusPanelModel()
@@ -48,11 +55,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Only one receiver may own the UDP port / Bonjour name at a time.
+        if !dryRun && hasAnotherInstance() {
+            print("[instance] PocketPad receiver is already running; exiting")
+            exit(0)
+        }
+
         let defaults = UserDefaults.standard
         synth.sensitivity = defaults.object(forKey: "sensitivity") as? Double ?? 2.4
         synth.naturalScroll = defaults.object(forKey: "naturalScroll") as? Bool ?? true
         synth.momentumEnabled = defaults.object(forKey: "momentum") as? Bool ?? true
         synth.reverseSpaceDirection = defaults.bool(forKey: "reverseSpaceDirection")
+        pairingCode = loadPairingCode(args: args, defaults: defaults)
 
         refreshTrust()
         if !trusted && !dryRun {
@@ -85,27 +99,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         configurePanelModel()
 
-        server = UDPServer(port: port, serviceName: "口袋触控板")
+        server = UDPServer(port: port, serviceName: "口袋触控板", queue: synthQueue)
+        server.pairingCode = pairingCode
         server.onState = { text in
             print("[server] \(text)")
         }
         server.onPacket = { [weak self] packet, remote in
-            DispatchQueue.main.async {
-                self?.handle(packet, remote: remote)
-            }
+            // Already on synthQueue: no main-thread hop for input packets.
+            self?.handleInput(packet, remote: remote)
+        }
+        server.onAuthorized = { [weak self] remote in
+            guard let self else { return }
+            print("[pair] authorized \(remote)")
+            self.sendStateToSender()
         }
         server.start()
 
         print("PocketPad receiver (口袋触控板)")
         print("  port: udp/\(port)  bonjour: _pocketpad._udp")
         print("  lan ip: \(AppDelegate.lanAddress() ?? "unknown")")
+        print("  pairing code: \(String(format: "%06d", pairingCode))")
         print("  dry-run: \(dryRun)  verbose: \(verbose)")
         print("  accessibility trusted: \(trusted)")
         print("  sensitivity: \(synth.sensitivity)x  naturalScroll: \(synth.naturalScroll)  momentum: \(synth.momentumEnabled)")
 
-        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.tick()
         }
+        timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         statsTimer = timer
 
@@ -202,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        synth.reset()
+        synthQueue.sync { [self] in synth.reset() }
         server.stop()
     }
 
@@ -211,6 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func configurePanelModel() {
         panelModel.lanAddress = AppDelegate.lanAddress() ?? "未知"
         panelModel.port = port
+        panelModel.pairingCode = pairingCode
         panelModel.dryRun = dryRun
         panelModel.trusted = trusted
         panelModel.sensitivity = synth.sensitivity
@@ -224,28 +246,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panelModel.onSetSensitivity = { [weak self] value in
             guard let self else { return }
-            self.synth.sensitivity = value
+            self.synthQueue.async { self.synth.sensitivity = value }
             UserDefaults.standard.set(value, forKey: "sensitivity")
             self.panelModel.sensitivity = value
             print("[config] sensitivity = \(value)x")
         }
         panelModel.onSetNaturalScroll = { [weak self] on in
             guard let self else { return }
-            self.synth.naturalScroll = on
+            self.synthQueue.async {
+                self.synth.naturalScroll = on
+                self.sendStateToSender()
+            }
             UserDefaults.standard.set(on, forKey: "naturalScroll")
             self.panelModel.naturalScroll = on
             print("[config] naturalScroll = \(on)")
         }
         panelModel.onSetMomentum = { [weak self] on in
             guard let self else { return }
-            self.synth.momentumEnabled = on
+            self.synthQueue.async {
+                self.synth.momentumEnabled = on
+                self.sendStateToSender()
+            }
             UserDefaults.standard.set(on, forKey: "momentum")
             self.panelModel.momentum = on
             print("[config] momentum = \(on)")
         }
         panelModel.onSetReverseSpace = { [weak self] on in
             guard let self else { return }
-            self.synth.reverseSpaceDirection = on
+            self.synthQueue.async { self.synth.reverseSpaceDirection = on }
             UserDefaults.standard.set(on, forKey: "reverseSpaceDirection")
             self.panelModel.reverseSpace = on
             print("[config] reverseSpaceDirection = \(on)")
@@ -300,7 +328,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func refreshTrust() {
         trusted = AXIsProcessTrusted()
-        synth.enabled = dryRun || trusted
+        let enabled = dryRun || trusted
+        synthQueue.async { [weak self] in self?.synth.enabled = enabled }
     }
 
     private func promptForAccessibilityIfNeeded() {
@@ -321,15 +350,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: - Incoming packets
+    // MARK: - Incoming packets (runs on synthQueue)
 
-    private func handle(_ packet: Packet, remote: String) {
+    private func handleInput(_ packet: Packet, remote: String) {
+        statsLock.lock()
         lastPacketAt = Date()
         lastRemote = remote
         packetsSinceTick += 1
+        statsLock.unlock()
+
+        if (packet.type == .pointer || packet.type == .button), packet.buttons != 0 {
+            senderSupportsButtons = true
+        }
 
         switch packet.type {
         case .pointer:
+            // The packet carries the sender's held-button mask, so a lost button-up
+            // packet is corrected by the very next pointer packet.
+            if senderSupportsButtons {
+                synth.syncButtons(packet.buttons)
+            }
             synth.move(dx: Double(packet.a), dy: Double(packet.b))
         case .button:
             synth.button(Int(packet.a.rounded()), down: packet.b != 0)
@@ -339,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             synth.gesture(packet.a, value: packet.b, phase: UInt8(max(0, min(255, packet.c.rounded()))))
         case .config:
             applyConfig(key: Int(packet.a.rounded()), on: packet.b != 0)
-        case .ping, .pong:
+        case .ping, .pong, .auth, .authAck, .state:
             break
         }
 
@@ -355,7 +395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 print(String(format: "[pkt] gesture code=%.0f value=%.3f phase=%.0f seq=%u from %@", packet.a, packet.b, packet.c, packet.seq, remote))
             case .config:
                 print(String(format: "[pkt] config key=%.0f value=%.0f from %@", packet.a, packet.b, remote))
-            case .ping, .pong:
+            case .ping, .pong, .auth, .authAck, .state:
                 break
             }
         }
@@ -368,28 +408,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard synth.naturalScroll != on else { return }
             synth.naturalScroll = on
             UserDefaults.standard.set(on, forKey: "naturalScroll")
-            panelModel.naturalScroll = on
+            DispatchQueue.main.async { [weak self] in self?.panelModel.naturalScroll = on }
             print("[config] naturalScroll = \(on)")
         case 2:
             guard synth.momentumEnabled != on else { return }
             synth.momentumEnabled = on
             UserDefaults.standard.set(on, forKey: "momentum")
-            panelModel.momentum = on
+            DispatchQueue.main.async { [weak self] in self?.panelModel.momentum = on }
             print("[config] momentum = \(on)")
         default:
             break
         }
     }
 
+    /// Mirrors the Mac's live settings to the paired iPhone (type 10).
+    private func sendStateToSender() {
+        var natural = Packet(type: .state)
+        natural.a = 1
+        natural.b = synth.naturalScroll ? 1 : 0
+        server.sendToAuthorized(natural)
+        var momentum = Packet(type: .state)
+        momentum.a = 2
+        momentum.b = synth.momentumEnabled ? 1 : 0
+        server.sendToAuthorized(momentum)
+    }
+
     private func tick() {
-        packetsPerSecond = packetsSinceTick
+        statsLock.lock()
+        let sinceTick = packetsSinceTick
         packetsSinceTick = 0
-        let active = lastPacketAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
+        let last = lastPacketAt
+        let remote = lastRemote
+        statsLock.unlock()
+
+        // Tick runs every 0.5 s, so double the count for packets/second.
+        packetsPerSecond = sinceTick * 2
+        let now = Date()
+        let active = last.map { now.timeIntervalSince($0) < 2.5 } ?? false
+        // Phone went silent mid-gesture: release anything that might be stuck.
+        if let last, now.timeIntervalSince(last) > 1.0 {
+            synthQueue.async { [weak self] in self?.synth.releaseStuckInput() }
+        }
         statusItem.button?.title = active ? "口袋触控板 ●" : "口袋触控板"
         refreshTrust()
 
         panelModel.active = active
-        panelModel.remote = lastRemote
+        panelModel.remote = remote
         panelModel.packetsPerSecond = packetsPerSecond
         panelModel.trusted = trusted
         panelModel.dryRun = dryRun
@@ -401,6 +465,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    // MARK: - Pairing / instance helpers
+
+    private func loadPairingCode(args: [String], defaults: UserDefaults) -> Int {
+        if let index = args.firstIndex(of: "--pair-code"), index + 1 < args.count, let value = Int(args[index + 1]) {
+            return value
+        }
+        if let stored = defaults.object(forKey: "pairingCode") as? Int, (100000...999999).contains(stored) {
+            return stored
+        }
+        let code = Int.random(in: 100000...999999)
+        defaults.set(code, forKey: "pairingCode")
+        return code
+    }
+
+    private func hasAnotherInstance() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier, !bundleID.isEmpty else { return false }
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != getpid() && !$0.isTerminated }
+        return !others.isEmpty
     }
 
     // MARK: - LAN address

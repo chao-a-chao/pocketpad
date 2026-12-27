@@ -17,6 +17,7 @@ final class EventSynthesizer {
         return unsafeBitCast(symbol, to: CoreDockSendNotificationFunc.self)
     }()
 
+    /// All mutable state below is confined to `workQueue` (the UDP server queue).
     var enabled = true
     var sensitivity: Double = 2.4
     var naturalScroll = true
@@ -25,9 +26,14 @@ final class EventSynthesizer {
 
     private var hiddenForShowDesktop: [NSRunningApplication] = []
 
+    private let workQueue: DispatchQueue
     private let source = CGEventSource(stateID: .hidSystemState)
     private var leftDown = false
     private var rightDown = false
+
+    init(workQueue: DispatchQueue) {
+        self.workQueue = workQueue
+    }
 
     // Fractional scroll remainders so slow scrolling does not get rounded away.
     private var remX = 0.0
@@ -40,10 +46,20 @@ final class EventSynthesizer {
     private var smartZoomed = false
 
     // Momentum state.
-    private var momentumTimer: Timer?
+    private var momentumTimer: DispatchSourceTimer?
     private var velocityX = 0.0
     private var velocityY = 0.0
     private var lastScrollTime: CFTimeInterval = 0
+    private var zoomActive = false
+    private var rotateActive = false
+
+    /// Called from the pointer packet's button bitmask so a lost button-up packet
+    /// can never leave a mouse button stuck down.
+    func syncButtons(_ mask: UInt8) {
+        guard enabled else { return }
+        if leftDown, mask & Packet.buttonLeft == 0 { button(0, down: false) }
+        if rightDown, mask & Packet.buttonRight == 0 { button(1, down: false) }
+    }
 
     // MARK: - Pointer
 
@@ -153,11 +169,10 @@ final class EventSynthesizer {
         var vx = velocityX
         var vy = velocityY
         var last = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-            guard let self = self else {
-                timer.invalidate()
-                return
-            }
+        let timer = DispatchSource.makeTimerSource(queue: workQueue)
+        timer.schedule(deadline: .now() + 1.0 / 60.0, repeating: 1.0 / 60.0, leeway: .milliseconds(2))
+        timer.setEventHandler { [weak self] in
+            guard let self = self else { return }
             let now = CACurrentMediaTime()
             let dt = min(max(now - last, 0), 0.05)
             last = now
@@ -165,18 +180,17 @@ final class EventSynthesizer {
             vx *= decay
             vy *= decay
             if hypot(vx, vy) < 25 {
-                timer.invalidate()
-                self.momentumTimer = nil
+                self.stopMomentum()
                 return
             }
             self.postScroll(x: vx * dt, y: vy * dt)
         }
-        RunLoop.main.add(timer, forMode: .common)
         momentumTimer = timer
+        timer.resume()
     }
 
     private func stopMomentum() {
-        momentumTimer?.invalidate()
+        momentumTimer?.cancel()
         momentumTimer = nil
     }
 
@@ -241,6 +255,7 @@ final class EventSynthesizer {
     /// Verified on macOS 27.0 with Safari. `delta` is the log scale change
     /// (positive = fingers spreading = zoom in).
     private func magnify(delta: Double, phase: UInt8) {
+        zoomActive = phase != 3
         let field55 = CGEventField(rawValue: 55)!   // kCGSEventType
         let field110 = CGEventField(rawValue: 110)! // kCGEventGestureHIDType
         let field113 = CGEventField(rawValue: 113)! // zoom amount
@@ -266,6 +281,7 @@ final class EventSynthesizer {
     /// accumulates the finger angle and posts the host app's rotate shortcut once
     /// per ~28 degrees: Preview uses Cmd-R / Cmd-L, Photos uses Cmd-R / Opt-Cmd-R.
     private func rotate(delta: Double, phase: UInt8) {
+        rotateActive = phase != 3
         if phase == 1 { rotateAccum = 0 }
         if phase == 3 {
             rotateAccum = 0
@@ -300,9 +316,11 @@ final class EventSynthesizer {
         if smartZoomed {
             postKey(29, flags: .maskCommand) // Cmd-0
         } else {
-            for _ in 0..<3 {
-                postKey(24, flags: .maskCommand) // Cmd-=
-                usleep(30000)
+            // Stagger the three zoom steps without blocking the input queue.
+            for step in 0..<3 {
+                workQueue.asyncAfter(deadline: .now() + Double(step) * 0.03) { [weak self] in
+                    self?.postKey(24, flags: .maskCommand) // Cmd-=
+                }
             }
         }
         smartZoomed.toggle()
@@ -331,7 +349,7 @@ final class EventSynthesizer {
         if reverseSpaceDirection {
             target = (direction == .next) ? .previous : .next
         }
-        if !DockSwipe.post(target) {
+        if !DockSwipe.post(target, on: workQueue) {
             postKey(target == .next ? 124 : 123, flags: .maskControl)
         }
     }
@@ -384,10 +402,29 @@ final class EventSynthesizer {
         }
     }
 
+    /// Called after a packet gap: releases held buttons and closes unfinished
+    /// zoom / rotate streams, without cutting short a running momentum scroll.
+    func releaseStuckInput() {
+        if leftDown { button(0, down: false) }
+        if rightDown { button(1, down: false) }
+        rotateAccum = 0
+        if zoomActive {
+            zoomActive = false
+            magnify(delta: 0, phase: 3)
+        }
+        rotateActive = false
+    }
+
+    /// Releases everything that could stay stuck if the phone stops sending mid-gesture.
     func reset() {
         if leftDown { button(0, down: false) }
         if rightDown { button(1, down: false) }
         stopMomentum()
         rotateAccum = 0
+        if zoomActive {
+            zoomActive = false
+            magnify(delta: 0, phase: 3)
+        }
+        rotateActive = false
     }
 }

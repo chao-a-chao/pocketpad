@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 
 struct UpdateInstallError: LocalizedError {
@@ -7,14 +8,16 @@ struct UpdateInstallError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Downloads the latest release zip from GitHub, verifies it and swaps it in for the running
-/// `.app` bundle, then relaunches. Works for the ad-hoc signed menu bar app installed in
-/// /Applications (the app bundle is replaced in place).
+/// Downloads the latest release zip from GitHub, verifies its SHA-256 against the
+/// digest published by the GitHub releases API, checks the bundle and swaps it in for
+/// the running `.app` bundle, then relaunches. Works for the ad-hoc signed menu bar app
+/// installed in /Applications (the app bundle is replaced in place).
 @MainActor
 final class UpdateInstaller: ObservableObject {
     enum Phase: Equatable {
         case idle
         case downloading(Double)
+        case verifying
         case extracting
         case installing
         case done
@@ -31,8 +34,12 @@ final class UpdateInstaller: ObservableObject {
         if case .done = phase { return }
         if case .downloading = phase { return }
 
-        guard let url = release.updateArchiveURL else {
+        guard let asset = release.updateArchive, let url = asset.browserDownloadURL as URL? else {
             phase = .failed("这个版本没有提供可自动安装的 Mac 压缩包，请手动下载安装")
+            return
+        }
+        guard let digest = asset.digest, !digest.isEmpty else {
+            phase = .failed("更新包缺少校验信息，请手动下载安装")
             return
         }
 
@@ -48,6 +55,12 @@ final class UpdateInstaller: ObservableObject {
                     self.phase = .downloading(progress)
                 }
             }
+
+            phase = .verifying
+            let expectedDigest = digest
+            try await Task.detached(priority: .userInitiated) {
+                try Self.verifySHA256(file: archive, digest: expectedDigest)
+            }.value
 
             phase = .extracting
             let extractedApp = try await Task.detached(priority: .userInitiated) {
@@ -88,42 +101,31 @@ final class UpdateInstaller: ObservableObject {
         request.setValue("PocketPad/\(AppInfo.version)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 30
 
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw UpdateInstallError("服务器没有响应")
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            throw UpdateInstallError("下载更新失败（HTTP \(http.statusCode)）")
-        }
-
-        let total = http.expectedContentLength
-        let fm = FileManager.default
-        guard fm.createFile(atPath: destination.path, contents: nil) else {
-            throw UpdateInstallError("无法创建临时下载文件")
-        }
-        let handle = try FileHandle(forWritingTo: destination)
-        defer { try? handle.close() }
-
-        var received: Int64 = 0
-        var buffer = Data()
-        buffer.reserveCapacity(128 * 1024)
-
-        for try await byte in bytes {
-            buffer.append(byte)
-            if buffer.count >= 128 * 1024 {
-                try handle.write(contentsOf: buffer)
-                received += Int64(buffer.count)
-                buffer.removeAll(keepingCapacity: true)
-                if total > 0 {
-                    progress(min(1.0, Double(received) / Double(total)))
-                }
-            }
-        }
-        if !buffer.isEmpty {
-            try handle.write(contentsOf: buffer)
-            received += Int64(buffer.count)
-        }
+        let session = DownloadSession(destination: destination, onProgress: progress)
+        let downloaded = try await session.start(request: request)
         progress(1.0)
+        _ = downloaded
+    }
+
+    /// Compares the archive against GitHub's "sha256:<hex>" asset digest.
+    private nonisolated static func verifySHA256(file: URL, digest: String) throws {
+        let prefix = "sha256:"
+        guard digest.lowercased().hasPrefix(prefix) else {
+            throw UpdateInstallError("更新包校验算法不受支持，已取消更新")
+        }
+        let expected = String(digest.dropFirst(prefix.count)).lowercased()
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while true {
+            let chunk = try handle.read(upToCount: 256 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+        let actual = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        guard actual == expected else {
+            throw UpdateInstallError("更新包校验失败（内容与发布信息不一致），已取消更新")
+        }
     }
 
     private nonisolated static func extract(archive: URL) throws -> URL {
@@ -133,6 +135,7 @@ final class UpdateInstaller: ObservableObject {
         try run("/usr/bin/ditto", ["-x", "-k", archive.path, work.path])
         guard let app = try fm.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)
             .first(where: { $0.pathExtension == "app" }) else {
+            try? fm.removeItem(at: work)
             throw UpdateInstallError("更新包内容异常：没有找到应用")
         }
         return app
@@ -141,6 +144,7 @@ final class UpdateInstaller: ObservableObject {
     private nonisolated static func replaceCurrentApp(with newApp: URL, expectedVersion: String) throws -> URL {
         let fm = FileManager.default
         let current = Bundle.main.bundleURL
+        defer { try? fm.removeItem(at: newApp.deletingLastPathComponent()) }
 
         guard current.pathExtension == "app" else {
             throw UpdateInstallError("当前不是从 .app 应用启动，无法自动更新")
@@ -174,7 +178,6 @@ final class UpdateInstaller: ObservableObject {
         } catch {
             throw UpdateInstallError("无法写入「\(parent.path)」，请检查文件夹权限，或手动下载安装")
         }
-        try? fm.removeItem(at: newApp.deletingLastPathComponent())
 
         do {
             try fm.moveItem(at: current, to: backup)
@@ -209,5 +212,87 @@ final class UpdateInstaller: ObservableObject {
             throw UpdateInstallError("\(URL(fileURLWithPath: path).lastPathComponent) 执行失败（\(process.terminationStatus)）")
         }
         return process.terminationStatus
+    }
+}
+
+/// URLSessionDownloadTask wrapper that reports progress and hands back the moved file.
+private final class DownloadSession: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let destination: URL
+    private let onProgress: @Sendable (Double) -> Void
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<URL, Error>?
+    private var session: URLSession?
+    private var finished = false
+
+    init(destination: URL, onProgress: @escaping @Sendable (Double) -> Void) {
+        self.destination = destination
+        self.onProgress = onProgress
+    }
+
+    func start(request: URLRequest) async throws -> URL {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            self.continuation = continuation
+            lock.unlock()
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 30
+            config.timeoutIntervalForResource = 300
+            let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+            lock.lock()
+            self.session = session
+            lock.unlock()
+            session.downloadTask(with: request).resume()
+        }
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        onProgress(min(1.0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let http = downloadTask.response as? HTTPURLResponse else {
+            finish(.failure(UpdateInstallError("服务器没有响应")))
+            return
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            finish(.failure(UpdateInstallError("下载更新失败（HTTP \(http.statusCode)）")))
+            return
+        }
+        do {
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: location, to: destination)
+            finish(.success(destination))
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            finish(.failure(error))
+        }
+    }
+
+    private func finish(_ result: Result<URL, Error>) {
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        let continuation = self.continuation
+        self.continuation = nil
+        let session = self.session
+        self.session = nil
+        lock.unlock()
+        session?.finishTasksAndInvalidate()
+        continuation?.resume(with: result)
     }
 }
