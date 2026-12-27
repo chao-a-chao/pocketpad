@@ -126,10 +126,12 @@ swift build --disable-sandbox
 # 终端 A：只记录不注入，方便看日志
 .build/debug/PocketPadReceiver --dry-run --verbose
 
-# 终端 B
-python3 /Volumes/rj/code/触控板/tools/fake_iphone.py demo     # 移动 + 左键 + 滚动 + 右键
-python3 /Volumes/rj/code/触控板/tools/fake_iphone.py ping     # 看 RTT
+# 终端 B（--code 填 Mac 面板/日志里显示的 6 位配对码，首次配对后才会收输入）
+python3 /Volumes/rj/code/触控板/tools/fake_iphone.py --code 123456 demo     # 移动 + 左键 + 滚动 + 右键
+python3 /Volumes/rj/code/触控板/tools/fake_iphone.py --code 123456 ping     # 看 RTT
 ```
+
+> 调试时也可以用固定配对码启动接收端：`PocketPadReceiver --pair-code 123456`；不传则首次启动随机生成并保存在本机。未配对设备发来的点击/滑动会被直接丢弃，只有配对码校验通过后才接收输入。
 
 `--dry-run` 去掉后就是真实注入，`demo` 会真的移动你的光标、点击、滚动（建议先把光标放在空白处）。
 
@@ -158,7 +160,9 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 ### 3. 连接
 
 - App 里点「自动搜索局域网里的 Mac」，列表里出现「口袋触控板」后点它；或直接在输入框填 Mac 菜单栏里显示的 IP（默认端口 49200）。
-- 连上后顶部状态变成 `已连接 · RTT xx ms`，连接卡片消失，整块屏幕就是触控面。
+- 首次连接会要求输入 **6 位配对码**：打开 Mac 菜单栏「口袋触控板」面板即可看到（只输入一次，之后手机会记住并自动验证；配对码保存在 Mac 本机，重装/清空偏好后才会变）。
+- 连上后顶部状态变成 `已连接 · RTT xx ms`，连接卡片消失，整块屏幕就是触控面。Mac 端重启或切换 Wi‑Fi 后手机会自动重连，无需重新操作。
+- 自然滚动 / 滚动惯性以 Mac 端为准：配对成功后 Mac 会把当前设置同步到手机设置面板，手机端修改也会立即写回 Mac。
 
 ## 手势（默认值 = MacBook 触控板默认）
 
@@ -202,7 +206,7 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 
 ## Mac 菜单栏设置
 
-点击菜单栏「口袋触控板」会弹出磨砂玻璃（vibrancy）状态面板（v1.0.9 起，替代系统默认菜单）：顶部显示连接状态与本机地址，中间是指针灵敏度（可展开选择）、自然滚动 / 滚动惯性 / 反转桌面切换方向开关，底部是检查更新、关于与退出。
+点击菜单栏「口袋触控板」会弹出磨砂玻璃（vibrancy）状态面板（v1.0.9 起，替代系统默认菜单）：顶部显示连接状态与本机地址，信息区显示 **6 位配对码**（可选中复制），中间是指针灵敏度（可展开选择）、自然滚动 / 滚动惯性 / 反转桌面切换方向开关，底部是检查更新、关于与退出。
 
 - 指针灵敏度：1.2× / 1.8× / 2.4×（默认）/ 3.0× / 4.0×（与手机端「跟踪速度」相乘生效）。
 - 自然滚动：默认开（手指往上推，内容往上走），手机端「自然滚动」开关改动后会同步过来。
@@ -220,7 +224,7 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - **入口**：Mac 菜单栏 →「关于 口袋触控板…」/「检查更新…」；iPhone → 设置（右上角齿轮）→「关于」→「关于 口袋触控板」。
 - **内容**：应用图标、中文名、版本号胶囊、「检查更新」「更新记录」按钮，以及四张卡片——作者（`chao-a-chao`）、开源仓库（`pocketpad`）、赞助支持（打赏作者）、意见反馈（GitHub Issues）。
 - **内部更新（应用内完成，不跳网页）**：请求 GitHub API `repos/chao-a-chao/pocketpad/releases/latest`，把 `tag_name` 与当前 `CFBundleShortVersionString` 按数字段比较。有新版会显示更新说明和「立即更新到 vX」按钮；已是最新会提示「已是最新版本」；网络失败给出错误提示和「打开 Releases 页面」。Mac 端启动 3 秒后还会静默检查一次，有新版直接在菜单里提示。
-  - **Mac 端（v1.0.8 起自动安装）**：点「立即更新到 vX」→ 应用内显示下载进度 → 下载 `Mac-Computer.zip` → 解压并校验包内 `CFBundleIdentifier` / 版本号 / `codesign` 签名 → 在应用所在目录原子替换 `.app`（失败自动回滚、保留备份）→ 自动重新启动新版本。若当前是从下载目录/App Translocation 运行或对所在目录没有写权限，会给出明确提示并保留「查看发布页」兜底。隐藏参数 `PocketPadReceiver --update-now` 可无界面执行完整自更新（便于冒烟测试）。
+  - **Mac 端（v1.0.8 起自动安装）**：点「立即更新到 vX」→ 应用内显示下载进度 → 下载 `Mac-Computer.zip` → 与 GitHub Releases API 给出的 `sha256` 摘要比对校验（不一致或缺失都取消更新）→ 解压并校验包内 `CFBundleIdentifier` / 版本号 / `codesign` 签名 → 在应用所在目录原子替换 `.app`（失败自动回滚、保留备份）→ 自动重新启动新版本。若当前是从下载目录/App Translocation 运行或对所在目录没有写权限，会给出明确提示并保留「查看发布页」兜底。隐藏参数 `PocketPadReceiver --update-now` 可无界面执行完整自更新（便于冒烟测试）。
   - **iPhone 端（应用内下载更新包）**：点「立即更新到 vX」→ 应用内显示进度把 `.ipa` 下载到本机 Documents → 若安装了 AltStore / SideStore 可直接一键交给它们安装，否则用系统分享面板存储或用 Sideloadly 安装（iOS 系统不允许 App 自行覆盖安装自身）。
 - **更新记录**：拉取最近 15 个 Release，显示版本号、日期、更新说明、发布页链接，并标出当前版本。
 - **界面风格**：关于页、赞助页、更新记录页均采用 Apple 原生控件与设计规范——iPhone 用 `List(.insetGrouped)`、SF Symbols、系统语义色；Mac 用 `Form(.grouped)` 与标准按钮，自动跟随系统深浅色。
@@ -273,6 +277,7 @@ xcrun devicectl device process launch --device <设备 UDID> com.ch.pocketpad
 - 四指切换应用（v1.0.10 起，v1.0.12 改为 ⌘Tab）：四指左滑 / 右滑发送协议手势 15 / 14，Mac 端合成为 `⌘Tab` / `⌘⇧Tab`（macOS 的 Alt+Tab 应用切换器，切换最近使用的应用），默认绑定四指；「更多手势」新增「切换应用」选项（关闭 / 三指 / 四指），可自由改绑；旧数据里「切换桌面 = 四指」会自动迁移为三指切桌面 + 四指切应用。v1.0.12 把之前的 `⌃Tab` 标签页切换改成 `⌘Tab` 应用切换，旧设置键 `tp.tabSwipe` 自动迁移到 `tp.appSwipe`。
 - 辅助功能授权提示（v1.0.13 / v1.0.14）：Mac 端启动时若尚未获得「辅助功能」授权（常见于应用内更新替换 .app 后系统收回权限），会自动把「系统设置 › 隐私与安全性 › 辅助功能」打开并置前（每个版本只触发一次），面板上也会显示「辅助功能未授权」；在列表里勾选「口袋触控板」（不在列表里就点 + 添加 /Applications/口袋触控板.app）后无需重启，1 秒内自动恢复响应。新增 `--dump-trust <文件>` 便于排查。
 - 检查更新错误提示（v1.0.11）：iPhone 端把 `NSURLErrorDomain -1200`（TLS 握手被中断）/ `-1001`（超时）等网络错误翻译成中文原因与排查提示，失败卡片新增「重试」按钮；新增 `--check-update`、`--net-probe` 启动参数便于在真机 `devicectl --console` 下排查网络（手机所在 Wi‑Fi 若无法访问 GitHub，检查更新会失败，属网络问题而非 App 故障）。
+- 连接可靠性、配对与同步（v1.0.15）：新增 6 位配对码认证（未配对设备的输入直接丢弃）、指针包携带按键掩码并配合 1 秒无包超时释放防止卡键、手机切后台/锁屏自动收尾手势、pong 超时自动重连、收包与事件合成移出主线程并移除 usleep 阻塞、自然滚动/滚动惯性以 Mac 为准同步到手机、手势绑定冲突自动关闭另一项、Mac 面板显示配对码、自动更新增加 GitHub 资源 sha256 校验。
 - 水平滚动方向如果和你的预期相反，告诉我，把 `EventSynthesizer.postScroll` 里 `wheel2` 的符号翻一下即可。
 
 ## 下一步路线
